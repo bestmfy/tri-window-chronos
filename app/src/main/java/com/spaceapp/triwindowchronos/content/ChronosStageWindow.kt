@@ -175,11 +175,19 @@ internal fun ChronosStageWindow(session: ChronosSession) {
             )
         }
 
-        VignetteHeader(session, Modifier.align(Alignment.TopCenter).padding(top=50.dp),
-            openPanel == UtilityPanel.SCALE) {
-            openPanel = if (openPanel==UtilityPanel.SCALE) UtilityPanel.NONE else UtilityPanel.SCALE
+        val settingsOpen = openPanel == UtilityPanel.SCALE
+        val toggleSettings = {
+            openPanel = if (settingsOpen) UtilityPanel.NONE else UtilityPanel.SCALE
         }
-        VignetteRibbon(session, Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+        val top = Modifier.align(Alignment.TopCenter).padding(top=50.dp)
+        if (session.stageMode==StageMode.ROOM_GALLERY) {
+            // The four loose houses are at hand height. Leave the whole tray clear,
+            // including the two middle positions when all four are still on display.
+            VignetteRibbon(session,top,settingsOpen,toggleSettings)
+        } else {
+            VignetteHeader(session,top,settingsOpen,toggleSettings)
+            VignetteRibbon(session,Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+        }
     }
     if (openPanel == UtilityPanel.SCALE) {
         Subwindow(placement = SubwindowPlacement.Right) {
@@ -209,11 +217,9 @@ private fun Action(label:String, enabled:Boolean=true, accent:Boolean=false, onC
 private fun VignetteHeader(session:ChronosSession, modifier:Modifier, settings:Boolean, toggle:()->Unit) {
     val w = session.world
     val l = w.level
-    val gallery = session.stageMode==StageMode.ROOM_GALLERY
     var confirm by remember(session.runId,session.stageMode,session.interactionId) { mutableStateOf(false) }
     LaunchedEffect(confirm) { if (confirm) { delay(3200); confirm=false } }
     val name = when {
-        gallery -> "时之藏馆   ${session.assembledRooms.size} / 4"
         w.finale -> "终章 · ${l.title}"
         else -> "0${l.number} · ${l.title}"
     }
@@ -224,12 +230,11 @@ private fun VignetteHeader(session:ChronosSession, modifier:Modifier, settings:B
             horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
             Text("三时之屋",style=PicoTheme.typography.headlineMedium,color=pineInk)
             Text(name,style=PicoTheme.typography.titleMedium,color=mossInk)
-            if (!gallery && !w.won) Text(if (w.finale) w.robotEra.roomLabel else session.activeEra.label,
+            if (!w.won) Text(if (w.finale) w.robotEra.roomLabel else session.activeEra.label,
                 style=PicoTheme.typography.titleMedium,color=pineInk)
         }
         Row(horizontalArrangement=Arrangement.spacedBy(11.dp),verticalAlignment=Alignment.CenterVertically) {
             when {
-                gallery -> Action("返回关卡") { session.returnToLevelPlay() }
                 session.galleryShow -> Action("回到藏馆") { session.openGallery() }
                 else -> {
                     Action("拼图 ${session.collectedRooms.size}/4",accent=session.allMainRoomsCollected) { session.openGallery() }
@@ -254,7 +259,12 @@ private val RelayLevel.tabName get() = when (this) {
 
 /** One compact status line is reserved for real feedback, a requested observation or a celebration. */
 @Composable
-private fun VignetteRibbon(session:ChronosSession, modifier:Modifier) {
+private fun VignetteRibbon(
+    session:ChronosSession,
+    modifier:Modifier,
+    settingsOpen:Boolean=false,
+    toggleSettings:()->Unit={},
+) {
     val w = session.world
     val gallery = session.stageMode==StageMode.ROOM_GALLERY
     var choose by remember(session.runId,session.stageMode,session.interactionId) { mutableStateOf(false) }
@@ -294,9 +304,12 @@ private fun VignetteRibbon(session:ChronosSession, modifier:Modifier) {
         }
     }
     Box(modifier,contentAlignment=Alignment.Center) {
-        if (!choose) Row(Modifier.scale(2.06f).widthIn(max=669.dp)
+        if (!choose) Row(Modifier.scale(if (gallery) 1.91f else 2.06f)
+            .widthIn(max=if (gallery) 1080.dp else 669.dp)
             .clip(RoundedCornerShape(26.dp)).background(vellum).padding(horizontal=19.dp,vertical=7.dp),
             horizontalArrangement=Arrangement.spacedBy(13.dp),verticalAlignment=Alignment.CenterVertically) {
+            if (gallery) Text("时之藏馆  ${session.assembledRooms.size}/4",
+                style=PicoTheme.typography.titleLarge,color=pineInk)
             Action("选关",accent=true) { choose=true }
             Text(line,modifier=Modifier.widthIn(max=371.dp),style=PicoTheme.typography.titleLarge,
                 color=if (session.statusIsWarning) brick else pineInk)
@@ -320,6 +333,10 @@ private fun VignetteRibbon(session:ChronosSession, modifier:Modifier) {
                     if (session.help==Help.IDEA) Action("收起") { session.dismissHint() }
                     Action(session.help.button) { session.toggleHint() }
                 }
+            }
+            if (gallery) {
+                Action("返回关卡") { session.returnToLevelPlay() }
+                Action(if (settingsOpen) "收起" else "设置",onClick=toggleSettings)
             }
         }
         val tabs = if (open) RelayLevel.entries else RelayLevel.mainRooms
