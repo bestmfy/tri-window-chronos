@@ -579,6 +579,8 @@ internal object StageGeometry {
                 else pt(.564f,1.405f,1.733f)
             RACK -> when {
                 final && day==FUTURE -> pt(-.367f,.967f,1.851f)
+                // The mill's loose gear rests on the continuous floor behind the walk to the lift.
+                final && day==PRESENT -> Vector3(.61f*UNIT,FLOOR_Y+.345f*UNIT,.57f*UNIT)
                 final -> pt(1.088f,2.332f,1.106f)
                 else -> pt(1.088f,4.434f,.861f)
             }

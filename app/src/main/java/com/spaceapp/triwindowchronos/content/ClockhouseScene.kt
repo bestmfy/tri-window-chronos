@@ -72,7 +72,19 @@ internal class ClockhouseScene(private val art: CabinScene) {
         door.root.units(-.105f,1.572f,.686f)
         arrival = door["door"]
         home.placeGlb("planter_pot_wet.glb",.094f,StageGeometry.FLOOR_Y,.065f)
-        bloom = home.keepsakeBloom(.094f,StageGeometry.FLOOR_Y+.031f,.065f).apply { enabled=false }
+        val planter = home.group(.094f,StageGeometry.FLOOR_Y+.031f,.065f)
+        // A low collar of winter holly leaves the centre free for the homecoming flower.
+        for (side in listOf(-1f,1f)) {
+            for (i in 0..2) {
+                val leaf = planter.sphere(side*(.015f-i*.002f),.004f+i*.006f,.007f-i*.007f,1f,holly)
+                leaf.transform.setScaleVector(Vector3(.008f,.019f,.006f))
+                leaf.turn(roll = -side*(74f-i*21f))
+            }
+            planter.sphere(.013f*side,.014f,.010f,.0065f,cranberry)
+            planter.sphere(.021f*side,.008f,.008f,.0045f,snow)
+        }
+        planter.sphere(0f,.010f,.014f,.007f,cranberry)
+        bloom = planter.keepsakeBloom(0f,0f,0f).apply { enabled=false }
         fire = home.group(-.091f,StageGeometry.FLOOR_Y,.055f).apply {
             placeGlb("fireplace_fire.glb",0f,0f,0f,.82f)
             enabled=false

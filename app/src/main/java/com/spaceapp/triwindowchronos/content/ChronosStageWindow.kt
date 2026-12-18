@@ -188,7 +188,17 @@ internal fun ChronosStageWindow(session: ChronosSession, bounds: Modifier) {
         } else {
             VignetteHeader(session,top)
             if (session.guideVisible || session.world.won || !session.stageReady) {
-                VignetteRibbon(session,Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+                if (session.world.finale) {
+                    // Keep the ribbon in front of the plinth, with space below it for wrapped clues.
+                    Augment(
+                        anchor = NormalizedPoint3D(.5f,.827f,.66f),
+                        alignment = AugmentContentAlignment.TopCenter,
+                        enableMaterialBackground = false,
+                        cornerRadius = 48.dp,
+                    ) { VignetteRibbon(session,Modifier) }
+                } else {
+                    VignetteRibbon(session,Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+                }
             }
         }
     }
@@ -360,7 +370,8 @@ private fun VignetteRibbon(
     val ribbonScale = when { gallery -> 1.91f; compact -> 1.84f; else -> 2.06f }
     val ribbonWidth = when { gallery -> 1080.dp; compact -> 536.dp; else -> 612.dp }
     Box(modifier,contentAlignment=Alignment.Center) {
-        Row(Modifier.scale(ribbonScale).widthIn(max=ribbonWidth)
+        val frame = if (w.finale && !gallery) scaledWindow(ribbonScale) else Modifier.scale(ribbonScale)
+        Row(frame.widthIn(max=ribbonWidth)
             .clip(RoundedCornerShape(26.dp)).background(vellum).padding(horizontal=19.dp,vertical=7.dp),
             horizontalArrangement=Arrangement.spacedBy(13.dp),verticalAlignment=Alignment.CenterVertically) {
             if (gallery) Text("时之藏馆  ${session.assembledRooms.size}/4",
@@ -424,6 +435,16 @@ private fun LevelChooser(session: ChronosSession, modifier: Modifier) {
     }
 }
 
+/** Reserve the magnified bounds for both pixels and pinch targets on an attached surface. */
+private fun scaledWindow(scale:Float) = Modifier.layout { measurable, constraints ->
+    val child = measurable.measure(constraints)
+    val width = (child.width * scale).roundToInt()
+    val height = (child.height * scale).roundToInt()
+    layout(width,height) {
+        child.place((width-child.width)/2,(height-child.height)/2)
+    }
+}.scale(scale)
+
 /** A single companion to the volume. Its input and bounds stay separate from the miniature. */
 @Composable
 private fun UtilityWindow(session: ChronosSession) {
@@ -441,16 +462,7 @@ private fun UtilityWindow(session: ChronosSession) {
         enableMaterialBackground = false,
         cornerRadius = 50.dp,
     ) {
-        // Augment measures its own surface. Include the HUD magnification in that surface.
-        val scale = 1.62f
-        val frame = Modifier.layout { measurable, constraints ->
-            val child = measurable.measure(constraints)
-            val width = (child.width * scale).roundToInt()
-            val height = (child.height * scale).roundToInt()
-            layout(width,height) {
-                child.place((width-child.width)/2,(height-child.height)/2)
-            }
-        }.scale(scale)
+        val frame = scaledWindow(1.62f)
         UtilityCard(session,frame)
     }
 }

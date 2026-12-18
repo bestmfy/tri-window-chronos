@@ -79,6 +79,19 @@ class StageGeometryTest {
         }
     }
 
+    @Test fun looseTowerGearCanRestOnTheFloorClearOfTheLiftWalk() {
+        val w = RelayEngine().start(HUB)
+        val rack = g.point(w,PRESENT,RACK)
+        assertEquals(g.FLOOR_Y, rack.y - .345f*g.UNIT, .00001f)
+        assertTrue(rack.z < g.LANE - .035f)
+        assertTrue(rack.x in 0f..(.96f*g.UNIT))
+        for (site in listOf(AXLE,LOAD,STAND))
+            assertTrue(g.dist(rack,g.point(w,PRESENT,site)) > g.snapRadius(Piece.COG,RACK))
+        assertEquals(g.pt(-.367f,.967f,1.851f),g.point(w,FUTURE,RACK))
+        val gear = RelayEngine().start(GEAR)
+        assertEquals(g.pt(1.088f,4.434f,.861f),g.point(gear,PRESENT,RACK))
+    }
+
     @Test fun pinchAndFlickAreDifferentFromAnAcceptedSnap() {
         assertTrue(g.quickRelease(.006f,600,false))
         assertTrue(g.quickRelease(.0135f,200,false))
