@@ -1,7 +1,6 @@
 package com.spaceapp.triwindowchronos.content
 
 import android.media.MediaPlayer
-import android.os.SystemClock
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -34,27 +35,32 @@ import com.pico.spatial.ui.design.Slider
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.windows.Subwindow
 import com.pico.spatial.ui.design.windows.SubwindowPlacement
-import com.pico.spatial.ui.design.windows.Toolbar
-import com.pico.spatial.ui.foundation.material.backgroundMaterial
+import com.pico.spatial.ui.design.ButtonDefaults
+import com.pico.spatial.ui.design.SegmentControl
+import com.pico.spatial.ui.design.SegmentItem
+import com.pico.spatial.ui.design.SegmentControlDefaults
 import com.pico.spatial.ui.platform.LocalSpatialContainerStateManager
-import com.pico.spatial.ui.platform.Material
 import com.spaceapp.triwindowchronos.ChronosSession
+import com.spaceapp.triwindowchronos.Help
+import com.spaceapp.triwindowchronos.Homecoming
+import com.spaceapp.triwindowchronos.clue
+import com.spaceapp.triwindowchronos.roomLabel
 import com.spaceapp.triwindowchronos.Era
 import com.spaceapp.triwindowchronos.RelayLevel
 import com.spaceapp.triwindowchronos.SharedPreferencesProgressStore
 import com.spaceapp.triwindowchronos.StageMode
 import com.spaceapp.triwindowchronos.formatDuration
 import com.spaceapp.triwindowchronos.R
-import com.spaceapp.triwindowchronos.clearPath
 import com.spaceapp.triwindowchronos.guideLine
-import com.spaceapp.triwindowchronos.instruction
-import com.spaceapp.triwindowchronos.teachBridge
+import com.spaceapp.triwindowchronos.opening
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlin.math.roundToInt
 
-private enum class UtilityPanel { NONE, SCALE, LEVELS }
+private enum class UtilityPanel { NONE, SCALE }
 
+private val hudInk = Color(0xF0192639) // design-style: fixed-figma-color Chronos hudInk
+private val hudPaper = Color(0xFFFFF6DD) // design-style: fixed-figma-color Chronos hudPaper
 private val victoryGold = Color(0xFFFFD866) // design-style: fixed-figma-color Chronos victoryGold
 private val gazeHighlight = Color(0xFF7AEBFF) // design-style: fixed-figma-color Chronos gazeHighlight
 private val warnOrange = Color(0xFFFFAA66) // design-style: fixed-figma-color Chronos warnOrange
@@ -73,7 +79,6 @@ internal fun ChronosStageWindow(session: ChronosSession) {
     val containerState = LocalSpatialContainerStateManager.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var openPanel by remember { mutableStateOf(UtilityPanel.NONE) }
-    var confirmRestart by remember { mutableStateOf(false) }
 
     // Restore saved progress (collected rooms, best times, current level) once
     LaunchedEffect(session) {
@@ -92,32 +97,48 @@ internal fun ChronosStageWindow(session: ChronosSession) {
             .collect { visible -> session.setStageVisible(visible) }
     }
 
-    // The only two things that take time: ice melting in the day you are in, and the robot walking out.
-    LaunchedEffect(session.runId, session.stageReady, session.stagePaused) {
-        if (!session.stageReady || session.stagePaused) return@LaunchedEffect
-        var previous = SystemClock.uptimeMillis()
-        while (true) {
-            delay(32L)
-            val now = SystemClock.uptimeMillis()
-            session.tick((now - previous).coerceAtMost(64L))
-            previous = now
-        }
-    }
-
     val audible = !session.stagePaused && !session.audioMuted &&
         (session.stageReady || session.stageMode == StageMode.ROOM_GALLERY)
-    val music = remember(context) {
-        MediaPlayer.create(context, R.raw.time_house)?.apply {
-            isLooping = true
-            setVolume(0.18f, 0.18f)
+    // Keep the five individually balanced music beds underneath the mechanical cues.
+    val applause = session.stageMode == StageMode.LEVEL_PLAY && session.world.won && session.world.finale
+    val score = when {
+        session.stageMode == StageMode.ROOM_GALLERY -> R.raw.time_house to 0.245f
+        applause -> R.raw.homecoming to 0.48f
+        else -> when (session.world.level) {
+            RelayLevel.ORCHARD -> R.raw.season_orchard to 0.184f
+            RelayLevel.SNOW -> R.raw.season_winter to 0.127f
+            RelayLevel.GEAR -> R.raw.escapement to 0.130f
+            RelayLevel.LIGHT -> R.raw.sunlit_glass to 0.266f
+            RelayLevel.HUB -> R.raw.season_home to 0.182f
         }
+    }
+    val replay = if (applause) session.showId else 0
+    val music = remember(context, score.first, replay) {
+        runCatching {
+            MediaPlayer.create(context, score.first)?.apply {
+                isLooping = !applause
+                setVolume(0f, 0f)
+            }
+        }.getOrNull()
     }
     DisposableEffect(music) {
         onDispose { music?.release() }
     }
-    LaunchedEffect(music, audible) {
+    val finished = applause && session.homecoming == Homecoming.DONE
+    LaunchedEffect(music, audible, finished) {
         val player = music ?: return@LaunchedEffect
-        if (audible) player.start() else if (player.isPlaying) player.pause()
+        if (!audible || finished) {
+            if (player.isPlaying) player.pause()
+            return@LaunchedEffect
+        }
+        if (applause) player.seekTo(session.homecomingMs.toInt())
+        player.setVolume(0f, 0f)
+        player.start()
+        for (step in 1..16) {
+            delay(if (applause) 10 else 42)
+            val volume = score.second * step / 16f
+            player.setVolume(volume, volume)
+        }
     }
 
     val soundEvent = session.world.lastSound
@@ -138,16 +159,8 @@ internal fun ChronosStageWindow(session: ChronosSession) {
         }
     }
 
-    LaunchedEffect(session.stageMode, session.runId) {
+    LaunchedEffect(session.stageMode, session.runId, session.activeEra, session.interactionId) {
         openPanel = UtilityPanel.NONE
-        confirmRestart = false
-    }
-
-    LaunchedEffect(confirmRestart) {
-        if (confirmRestart) {
-            delay(3_000L)
-            confirmRestart = false
-        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -162,265 +175,218 @@ internal fun ChronosStageWindow(session: ChronosSession) {
             )
         }
 
-        // Always-visible HUD: this level's goal, where the robot is, instant feedback, and the optional hint
-        StageHud(session, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
+        VignetteHeader(session, Modifier.align(Alignment.TopCenter).padding(top=50.dp),
+            openPanel == UtilityPanel.SCALE) {
+            openPanel = if (openPanel==UtilityPanel.SCALE) UtilityPanel.NONE else UtilityPanel.SCALE
+        }
+        VignetteRibbon(session, Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
     }
-
-    StageToolbar(
-        session = session,
-        openPanel = openPanel,
-        onTogglePanel = { target ->
-            openPanel = if (openPanel == target) UtilityPanel.NONE else target
-        },
-    )
-
-    if (openPanel != UtilityPanel.NONE) {
+    if (openPanel == UtilityPanel.SCALE) {
         Subwindow(placement = SubwindowPlacement.Right) {
-            when (openPanel) {
-                UtilityPanel.SCALE -> ScaleSubwindowContent(
-                    session = session,
-                    confirmRestart = confirmRestart,
-                    onRestartClick = {
-                        if (confirmRestart) session.reset() else confirmRestart = true
-                    },
-                    onClose = { openPanel = UtilityPanel.NONE },
-                )
-                UtilityPanel.LEVELS -> LevelSelectSubwindowContent(
-                    session = session,
-                    onClose = { openPanel = UtilityPanel.NONE },
-                )
-                UtilityPanel.NONE -> Unit
-            }
+            ScaleSubwindowContent(session) { openPanel = UtilityPanel.NONE }
         }
     }
 }
 
+private val vellum = Color(0xF7F2EEEA) // design-style: fixed-figma-color Chronos warm window
+private val pineInk = Color(0xFF1F3C3B) // design-style: fixed-figma-color Chronos ink
+private val mossInk = Color(0xFF42635C) // design-style: fixed-figma-color Chronos muted
+private val seaGlass = Color(0xFF304B48) // design-style: fixed-figma-color Chronos picker
+private val selectedGlass = Color(0xFF78918C) // design-style: fixed-figma-color Chronos picker
+private val charcoal = Color(0xFF242424) // design-style: fixed-figma-color Chronos button
+private val brick = Color(0xFF923A24) // design-style: fixed-figma-color Chronos warning
+
 @Composable
-private fun StageHud(session: ChronosSession, modifier: Modifier = Modifier) {
-    val world = session.world
-    val gallery = session.stageMode == StageMode.ROOM_GALLERY
-    val ready = session.stageReady
-    val hint = if (session.hintVisible && !world.clearPath) session.hint else null
-    val title = when {
-        gallery -> "时之藏馆    ${session.assembledRooms.size} / 4"
-        !ready -> "三时之屋"
-        world.won && world.level == RelayLevel.HUB -> "三天过去了，它终于回家了。"
-        world.won -> "已收藏「${world.level.title}」"
-        else -> world.level.goal
-    }
-    val line = when {
-        gallery && session.finaleShowcaseUnlocked -> "四间小屋已合拢，进入终章「时之枢纽」。"
-        gallery && session.collectedRooms.isEmpty() -> "每走完一关，就能带回一间小屋。"
-        gallery && session.assembledRooms == session.collectedRooms -> "回到关卡，带回下一间小屋。"
-        gallery -> session.statusBanner ?: "捏住收藏的小屋，拖到对应的空位再松开。"
-        !ready -> "正在给小人上发条…"
-        world.won -> when {
-            world.level == RelayLevel.HUB -> "谢谢你陪它走过这三天。"
-            session.allMainRoomsCollected -> "去藏馆拼合四间小屋，找到藏在时间里的最后一扇门。"
-            else -> "用时 ${formatDuration(session.elapsedMs)}    藏馆里已有 ${session.collectedRooms.size} 间小屋"
-        }
-        session.dragInstruction != null -> session.dragInstruction.orEmpty()
-        session.statusIsWarning -> session.statusBanner ?: world.guideLine(session.activeEra)
-        hint != null -> hint.instruction(session.activeEra)
-        world.teachBridge -> world.guideLine(session.activeEra)
-        else -> session.statusBanner ?: session.hoveredLabel ?: world.guideLine(session.activeEra)
-    }
-    Column(
-        modifier = modifier.widthIn(max = 1000.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .backgroundMaterial(true, Material.Regular)
-            .padding(horizontal = 36.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(title, style = PicoTheme.typography.titleLarge,
-            color = if (world.won || gallery) victoryGold else session.activeEra.accent())
-        Text(line, style = PicoTheme.typography.bodyMedium, color = when {
-            session.statusIsWarning -> warnOrange
-            hint != null -> gazeHighlight
-            else -> bodyText
-        })
+private fun Action(label:String, enabled:Boolean=true, accent:Boolean=false, onClick:()->Unit) {
+    Button(onClick=onClick, enabled=enabled, colors=ButtonDefaults.buttonColors(
+        containerColor=if (accent) pineInk else charcoal,contentColor=hudPaper)) {
+        Text(label,style=PicoTheme.typography.titleMedium,color=if (enabled) hudPaper else selectedGlass)
     }
 }
 
+/** The prototype's header has two islands. Keep the middle transparent so the roof remains reachable. */
 @Composable
-private fun StageToolbar(
-    session: ChronosSession,
-    openPanel: UtilityPanel,
-    onTogglePanel: (UtilityPanel) -> Unit,
-) {
-    val world = session.world
-    val activeEra = session.activeEra
-    val collectedCount = session.collectedRooms.size
-    val assembledCount = session.assembledRooms.size
-    val next = if (world.level == RelayLevel.KEY || session.allMainRoomsCollected) {
-        RelayLevel.mainRooms.firstOrNull { it !in session.collectedRooms }
-    } else world.level.next()
-
-    Toolbar(cornerSize = 32.dp) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (session.stageMode == StageMode.ROOM_GALLERY) {
-                Button(onClick = session::returnToLevelPlay) {
-                    Text("← 返回关卡")
-                }
-                Button(onClick = { onTogglePanel(UtilityPanel.LEVELS) }) {
-                    Text(
-                        "房间拼图 $assembledCount/4（已收藏 $collectedCount/4）",
-                        color = if (session.finaleShowcaseUnlocked) victoryGold else gazeHighlight,
-                    )
-                }
-                if (session.finaleShowcaseUnlocked) {
-                    Button(onClick = { session.startFinale() }) {
-                        Text("进入终章《时之枢纽》", color = victoryGold)
+private fun VignetteHeader(session:ChronosSession, modifier:Modifier, settings:Boolean, toggle:()->Unit) {
+    val w = session.world
+    val l = w.level
+    val gallery = session.stageMode==StageMode.ROOM_GALLERY
+    var confirm by remember(session.runId,session.stageMode,session.interactionId) { mutableStateOf(false) }
+    LaunchedEffect(confirm) { if (confirm) { delay(3200); confirm=false } }
+    val name = when {
+        gallery -> "时之藏馆   ${session.assembledRooms.size} / 4"
+        w.finale -> "终章 · ${l.title}"
+        else -> "0${l.number} · ${l.title}"
+    }
+    Row(modifier.width(1040.dp).scale(2.11f),
+        horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(28.dp)).background(vellum)
+            .padding(horizontal=22.dp,vertical=10.dp),
+            horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("三时之屋",style=PicoTheme.typography.headlineMedium,color=pineInk)
+            Text(name,style=PicoTheme.typography.titleMedium,color=mossInk)
+            if (!gallery && !w.won) Text(if (w.finale) w.robotEra.roomLabel else session.activeEra.label,
+                style=PicoTheme.typography.titleMedium,color=pineInk)
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(11.dp),verticalAlignment=Alignment.CenterVertically) {
+            when {
+                gallery -> Action("返回关卡") { session.returnToLevelPlay() }
+                session.galleryShow -> Action("回到藏馆") { session.openGallery() }
+                else -> {
+                    Action("拼图 ${session.collectedRooms.size}/4",accent=session.allMainRoomsCollected) { session.openGallery() }
+                    if (!w.won) Action(if (session.queued==null) "撤回" else "取消下一步",session.canUndo) { session.undo() }
+                    Action(if (confirm) "确认重来" else "重来",session.stageReady) {
+                        if (session.canUndo && !confirm) confirm=true else session.reset()
                     }
                 }
-                Button(onClick = { onTogglePanel(UtilityPanel.SCALE) }) {
-                    Text(if (openPanel == UtilityPanel.SCALE) "收起设置" else "设置")
+            }
+            Action(if (settings) "收起" else "设置",onClick=toggle)
+        }
+    }
+}
+
+private val RelayLevel.tabName get() = when (this) {
+    RelayLevel.ORCHARD -> "果园"
+    RelayLevel.SNOW -> "初雪"
+    RelayLevel.GEAR -> "齿轮"
+    RelayLevel.LIGHT -> "日光"
+    RelayLevel.HUB -> "终章"
+}
+
+/** One compact status line is reserved for real feedback, a requested observation or a celebration. */
+@Composable
+private fun VignetteRibbon(session:ChronosSession, modifier:Modifier) {
+    val w = session.world
+    val gallery = session.stageMode==StageMode.ROOM_GALLERY
+    var choose by remember(session.runId,session.stageMode,session.interactionId) { mutableStateOf(false) }
+    val pending = session.collectedRooms-session.assembledRooms
+    val open = session.finaleShowcaseUnlocked
+    val ready = session.sceneReady
+    val next = session.nextRoomAfterWin()
+    val hint = if (session.hintVisible && !w.clearPath && !gallery) session.hint else null
+    val restored = session.collectedRooms.size
+    val line = when {
+        !ready -> {
+            val work = session.unpackingModels?.let { (n,total) -> "取出零件  $n/$total" }
+                ?: "装配小屋  ${session.preparedParts.coerceIn(0,3)+1}/4"
+            val message = if (gallery) "打开藏馆" else w.level.opening
+            "$message    $work"
+        }
+        gallery && open && session.canWatchEnding -> "四间小屋，四段回忆"
+        gallery && open -> "四间小屋合拢了。轻捏中央的晶核，展开双层钟楼。"
+        gallery && restored==0 -> "每过一关，就能带回一间小屋。"
+        gallery && pending.isEmpty() -> "拼好了，去带回下一间小屋。"
+        gallery -> session.statusBanner ?: session.hoveredLabel ?: "把小屋拖进金色空位，也可以轻捏小屋拼入。"
+        w.won && w.finale -> session.homecoming.line
+        w.won && session.allMainRoomsCollected && !open -> "四间小屋集齐了，去藏馆拼出你的钟楼。"
+        w.won -> "${w.level.tabName} · 到家了    ${formatDuration(session.elapsedMs)}    拼图 $restored/4"
+        session.dragInstruction!=null -> session.dragInstruction.orEmpty()
+        session.statusIsWarning -> session.statusBanner.orEmpty()
+        session.hoveredLabel!=null && session.help==Help.OFF -> session.hoveredLabel.orEmpty()
+        session.help==Help.IDEA && !w.clearPath -> w.clue()
+        hint!=null -> hint.label
+        else -> session.statusBanner ?: session.hoveredLabel ?: when {
+            w.level==RelayLevel.ORCHARD && (!session.controlsSeen || w.vault!=null) -> w.guideLine(session.controlsSeen)
+            w.level==RelayLevel.SNOW && w.robotEra==Era.PAST -> w.guideLine(session.controlsSeen)
+            w.level==RelayLevel.LIGHT && w.robotEra==Era.PAST -> "轻捏转镜，捏住拖动换位。"
+            w.onMove -> w.guideLine(true)
+            w.finale -> w.guideLine(true)
+            else -> "${w.robotEra.label}  ·  ${w.guideLine(true)}"
+        }
+    }
+    Box(modifier,contentAlignment=Alignment.Center) {
+        if (!choose) Row(Modifier.scale(2.06f).widthIn(max=669.dp)
+            .clip(RoundedCornerShape(26.dp)).background(vellum).padding(horizontal=19.dp,vertical=7.dp),
+            horizontalArrangement=Arrangement.spacedBy(13.dp),verticalAlignment=Alignment.CenterVertically) {
+            Action("选关",accent=true) { choose=true }
+            Text(line,modifier=Modifier.widthIn(max=371.dp),style=PicoTheme.typography.titleLarge,
+                color=if (session.statusIsWarning) brick else pineInk)
+            when {
+                !ready -> Unit
+                gallery && open -> {
+                    if (session.canWatchEnding) Action("回看演出") { session.watchFromGallery() }
+                    Action("进入终章",accent=true) { session.startFinale() }
                 }
-            } else {
-                for (era in Era.entries) {
-                    val selected = era == activeEra
-                    Button(onClick = { session.focusEra(era) }) {
-                        Text(
-                            if (selected) "● ${era.label}" else era.label,
-                            color = if (selected) era.accent() else bodyText,
+                gallery && pending.isNotEmpty() -> Action("拼入一间") { session.snapRoomIntoJigsaw(pending.first()) }
+                gallery -> Unit
+                w.won && w.finale && session.homecoming==Homecoming.DONE -> {
+                    Action("再看演出") { session.replayHomecoming() }
+                    if (!session.galleryShow) Action("回藏馆") { session.openGallery() }
+                }
+                w.won && !w.finale -> {
+                    if (next!=null) Action("下一关",accent=true) { session.select(next) }
+                    if (open) Action("进入终章") { session.startFinale() } else Action("去拼小屋") { session.openGallery() }
+                }
+                !w.won && !w.clearPath -> {
+                    if (session.help==Help.IDEA) Action("收起") { session.dismissHint() }
+                    Action(session.help.button) { session.toggleHint() }
+                }
+            }
+        }
+        val tabs = if (open) RelayLevel.entries else RelayLevel.mainRooms
+        if (choose) Row(Modifier.scale(1.93f),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            Action("收起") { choose=false }
+            Box(Modifier.width(if (open) 565.dp else 480.dp),contentAlignment=Alignment.Center) {
+                SegmentControl(backgroundColor=seaGlass, contentPadding=5.dp, cornerRadius=20.dp) {
+                    for (l in tabs) {
+                        val active = !gallery && l==w.level
+                        SegmentItem(
+                            title = { Text((if (l.isMainRoom) "0${l.number} " else "")+l.tabName,
+                                style=PicoTheme.typography.titleMedium,
+                                color=if (l in session.collectedRooms && !active) victoryGold else hudPaper) },
+                            selected=active,
+                            colors=SegmentControlDefaults.colors(seaGlass,hudPaper,selectedGlass,hudPaper),
+                            onClick={ choose=false; session.select(l) },
                         )
                     }
                 }
-
-                // Opens the level-select panel (never silently resets the current run!)
-                Button(onClick = { onTogglePanel(UtilityPanel.LEVELS) }) {
-                    Text(
-                        when {
-                            openPanel == UtilityPanel.LEVELS -> "收起关卡"
-                            world.level == RelayLevel.HUB -> "终章·${world.level.title} …"
-                            else -> "第${world.level.number}关·${world.level.title} …"
-                        },
-                        color = if (openPanel == UtilityPanel.LEVELS) gazeHighlight else bodyText,
-                    )
-                }
-
-                if (world.won && next != null && world.level != RelayLevel.HUB) {
-                    Button(onClick = { session.reset(next) }) { Text("下一关 · ${next.title}", color = victoryGold) }
-                }
-                if (session.finaleShowcaseUnlocked && world.level != RelayLevel.HUB) {
-                    Button(onClick = { session.startFinale() }) { Text("进入终章", color = victoryGold) }
-                }
-                if (collectedCount > 0) {
-                    Button(onClick = session::openGallery) {
-                        Text("藏馆 $assembledCount/4", color = if (session.allMainRoomsCollected) victoryGold else bodyText)
-                    }
-                }
-                if (session.stageReady && !world.won && !world.clearPath) {
-                    Button(onClick = session::toggleHint) {
-                        Text(if (session.hintVisible) "收起提示" else "提示", color = if (session.hintVisible) gazeHighlight else bodyText)
-                    }
-                }
-                Button(onClick = { onTogglePanel(UtilityPanel.SCALE) }) {
-                    Text(if (openPanel == UtilityPanel.SCALE) "收起设置" else "设置")
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun LevelSelectSubwindowContent(
-    session: ChronosSession,
-    onClose: () -> Unit,
-) {
-    val world = session.world
-    var pendingLevel by remember { mutableStateOf<RelayLevel?>(null) }
-
-    Column(
-        modifier = Modifier.width(460.dp).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("选择关卡", style = PicoTheme.typography.titleLarge, color = bodyText)
-        val levels = RelayLevel.mainRooms + if (session.finaleShowcaseUnlocked) listOf(RelayLevel.HUB) else emptyList()
-        for (lvl in levels) {
-            val isCurrent = lvl == world.level
-            val collected = lvl in session.collectedRooms
-            val best = session.bestTimesMs[lvl]
-            val needsConfirm = !isCurrent && !world.won && pendingLevel == lvl
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        if (lvl == RelayLevel.HUB) "终章 · ${lvl.title}" else "第${lvl.number}关 · ${lvl.title}",
-                        style = PicoTheme.typography.titleSmall,
-                        color = if (isCurrent) victoryGold else bodyText,
-                    )
-                    Text(
-                        buildString {
-                            append(
-                                when {
-                                    isCurrent -> "进行中"
-                                    lvl == RelayLevel.HUB -> "已解锁"
-                                    collected -> "已收藏"
-                                    else -> "未通关"
-                                },
-                            )
-                            if (best != null) append(" · 最佳 ${formatDuration(best)}")
-                        },
-                        style = PicoTheme.typography.bodySmall,
-                        color = dimText,
-                    )
-                }
-                if (isCurrent) {
-                    Text("当前", style = PicoTheme.typography.bodySmall, color = victoryGold)
-                } else {
-                    Button(onClick = {
-                        when {
-                            needsConfirm -> {
-                                pendingLevel = null
-                                session.reset(lvl)
-                                onClose()
-                            }
-                            world.won -> {
-                                session.reset(lvl)
-                                onClose()
-                            }
-                            else -> pendingLevel = lvl
-                        }
-                    }) {
-                        Text(if (needsConfirm) "放弃本关进度？" else "进入", color = if (needsConfirm) warnOrange else Color.Unspecified)
-                    }
-                }
-            }
-        }
-        Text(
-            if (session.finaleShowcaseUnlocked) {
-                "四间房已拼合，隐藏终章《时之枢纽》已解锁！"
-            } else {
-                "把 4 间房都拼进藏馆拼图，即可解锁隐藏终章。切换关卡会重置当前关卡的进度。"
-            },
-            style = PicoTheme.typography.bodySmall,
-            color = dimText,
-        )
-        Button(onClick = onClose) { Text("收起") }
     }
 }
 
 @Composable
 private fun ScaleSubwindowContent(
     session: ChronosSession,
-    confirmRestart: Boolean,
-    onRestartClick: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var confirmRestart by remember(session.runId) { mutableStateOf(false) }
+    // Destructive confirmation is local to this panel and is discarded if it loses visibility.
+    var confirmAll by remember(session.runId, session.stageMode, session.stagePaused) { mutableStateOf(false) }
+    LaunchedEffect(confirmRestart) {
+        if (confirmRestart) {
+            delay(3_000L)
+            confirmRestart = false
+        }
+    }
     Column(
-        modifier = Modifier.width(380.dp).padding(22.dp),
+        modifier = Modifier.width(438.dp).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (confirmAll) {
+            Text("从第一关重新开始？", style = PicoTheme.typography.titleLarge, color = bodyText)
+            Text(
+                "将清空全部进度，包括收藏的 ${session.collectedRooms.size} 间小屋、" +
+                    "已拼的 ${session.assembledRooms.size} 间、终章解锁和最佳用时。",
+                style = PicoTheme.typography.bodyMedium, color = bodyText,
+            )
+            Text(
+                "声音、舞台大小和新手引导也会恢复默认。清空后无法撤销。",
+                style = PicoTheme.typography.bodyMedium, color = bodyText,
+            )
+            // Shift the destructive action away from the original pinch target.
+            Button(onClick = {
+                if (confirmAll) {
+                    confirmAll = false
+                    session.resetAllProgress()
+                    onClose()
+                }
+            }) { Text("清空进度并开始") }
+            Button(onClick = { confirmAll = false }, modifier = Modifier.fillMaxWidth()) { Text("取消，保留进度") }
+            return@Column
+        }
         Text(
-            "声音与舞台",
+            "游戏设置",
             style = PicoTheme.typography.titleLarge,
             color = bodyText,
         )
@@ -429,13 +395,29 @@ private fun ScaleSubwindowContent(
             Button(onClick = session::toggleAudioMuted) {
                 Text(if (session.audioMuted) "开启声音" else "静音")
             }
-            if (session.stageMode == StageMode.LEVEL_PLAY) {
-                Button(onClick = onRestartClick) {
-                    Text(if (confirmRestart) "确认重开？" else "重新开始", color = if (confirmRestart) warnOrange else bodyText)
+            if (session.stageMode == StageMode.LEVEL_PLAY && !session.galleryShow) {
+                Button(onClick = {
+                    if (confirmRestart) session.reset() else confirmRestart = true
+                }) {
+                    Text(if (confirmRestart) "确认重开？" else "重开本关")
                 }
             }
         }
-        Text("轻捏小屋切换日期。捏住物件拖动，松开手放下。前方的保管箱能留住一件物品。",
+        if (session.displayedToys > 0) {
+            Button(onClick = { session.recallToys(); onClose() }) { Text("收好玩具") }
+        }
+        if (session.stageMode == StageMode.LEVEL_PLAY) {
+            val best = session.bestTimesMs[session.world.level]
+            if (best!=null) Text("本关最佳    ${formatDuration(best)}",color=bodyText)
+        }
+        Text(when {
+            session.stageMode == StageMode.ROOM_GALLERY -> "轻捏小屋自动拼入，也可以拖到亮起的空位。"
+            session.world.level == RelayLevel.HUB -> "两层都可以直接捏取。左上是家，楼上共用明天的物品。"
+            session.world.level == RelayLevel.SNOW -> "轻捏水槽和桥把手。捏住水壶，在井口松手倒水。"
+            session.world.level == RelayLevel.LIGHT -> "轻捏镜子转向，长捏后再捏空孔也能换位。两面镜子可以对调。"
+            session.world.level == RelayLevel.GEAR -> "捏住齿轮或水壶拖动。摇轮和红色棘爪可以轻捏。"
+            else -> "直接捏住物件拖动。紫箱只装一件。前排玩具也可以拿到屋外，摆在一起试试。"
+        },
             style = PicoTheme.typography.bodySmall, color = dimText)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val pct = (session.stageScaleMultiplier * 100f).roundToInt()
@@ -452,7 +434,7 @@ private fun ScaleSubwindowContent(
             )
         }
 
-        if (session.stageMode == StageMode.LEVEL_PLAY) {
+        if (session.stageMode == StageMode.LEVEL_PLAY && session.world.level != RelayLevel.HUB) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val zPct = (session.focusZoomMultiplier * 100f).roundToInt()
                 Text(
@@ -461,14 +443,14 @@ private fun ScaleSubwindowContent(
                     color = victoryGold,
                 )
                 Text(
-                    "切换聚焦小屋时自动放大拉近、两侧外移不重叠，且自动防屋顶截断",
+                    "轻捏屋顶放大，再捏一次恢复。青圈是注视，金圈是选中，绿圈表示能放下。",
                     style = PicoTheme.typography.bodySmall,
                     color = dimText,
                 )
                 Slider(
                     value = session.focusZoomMultiplier,
                     onValueChange = { session.focusZoomMultiplier = it },
-                    valueRange = 1.00f..1.90f,
+                    valueRange = 1.00f..1.52f,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -478,11 +460,15 @@ private fun ScaleSubwindowContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Button(onClick = {
-                session.stageScaleMultiplier = 1.18f
-                session.focusZoomMultiplier = 1.55f
-            }) { Text("恢复默认") }
+            Button(onClick = session::restoreStageSize) { Text("恢复尺寸") }
             Button(onClick = onClose) { Text("完成") }
         }
+        Button(
+            onClick = {
+                confirmRestart = false
+                confirmAll = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("完全重置") }
     }
 }

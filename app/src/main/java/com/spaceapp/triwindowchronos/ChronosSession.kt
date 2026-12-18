@@ -7,7 +7,23 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+internal enum class Homecoming(val atMs: Long, val line: String, val cue: SoundCue? = null) {
+    ARRIVAL(0, "他终于到家了。"),
+    YESTERDAY(950, "一颗金果，来自一棵没有长大的树。", SoundCue.BELL),
+    TODAY(2550, "一场雪，既浇了树，也装满了壶。", SoundCue.KNOCK),
+    TOMORROW(4150, "齿轮又转起来了，带着灯上楼。", SoundCue.GROW),
+    HOME(6350, "一束冬阳，点亮了四扇窗。", SoundCue.BELL),
+    THANKS(8250, "谢谢你，替我留住了明天。", SoundCue.STAGE_COMPLETE),
+    DONE(12200, "明日发条  ·  三时之屋"),
+}
+
+internal enum class Help(val button: String) {
+    OFF("提示"), IDEA("看这一步"), STEP("收起提示"),
+}
+
 enum class StageMode { LEVEL_PLAY, ROOM_GALLERY }
+
+internal fun Set<RelayLevel>.completesMansion(): Boolean = containsAll(RelayLevel.mainRooms)
 
 /** `mm:ss` for a run time in milliseconds. */
 internal fun formatDuration(ms: Long): String {
@@ -25,10 +41,18 @@ internal class ChronosSession {
     private val engine = RelayEngine()
     val audio = ChronosAudio()
 
+    private val history = ArrayDeque<RelayWorld>()
+    var queued by mutableStateOf<RelayCommand?>(null)
+        private set
+    private var undoCount by mutableIntStateOf(0)
+    val canUndo get() = stageReady && !world.won && (queued != null || undoCount > 0)
+    var showId by mutableIntStateOf(0)
+        private set
+
     var stageMode by mutableStateOf(StageMode.LEVEL_PLAY)
         private set
 
-    var world by mutableStateOf(engine.start(RelayLevel.BRIDGE))
+    var world by mutableStateOf(engine.start(RelayLevel.ORCHARD))
         private set
     var runId by mutableIntStateOf(0)
         private set
@@ -44,11 +68,18 @@ internal class ChronosSession {
         private set
 
     val allMainRoomsCollected: Boolean
-        get() = collectedRooms.containsAll(RelayLevel.mainRooms)
+        get() = collectedRooms.completesMansion()
 
     /** The hidden finale opens once all four rooms are assembled in the gallery. */
     val finaleShowcaseUnlocked: Boolean
-        get() = assembledRooms.containsAll(RelayLevel.mainRooms)
+        get() = assembledRooms.completesMansion()
+
+    /** Four real construction milestones. The gallery fits four pieces. A level builds
+     * three eras and then installs its foreground mechanisms. Neither advances play time. */
+    var preparedParts by mutableIntStateOf(0)
+    var unpackingModels by mutableStateOf<Pair<Int, Int>?>(null)
+    val sceneReady: Boolean get() =
+        if (stageMode == StageMode.ROOM_GALLERY) preparedParts == RelayLevel.mainRooms.size else stageReady
 
     var loadedLevel by mutableStateOf<RelayLevel?>(null)
     val stageReady: Boolean get() = stageMode == StageMode.LEVEL_PLAY && loadedLevel == world.level
@@ -68,16 +99,57 @@ internal class ChronosSession {
     var statusSerial by mutableIntStateOf(0)
         private set
 
-    var stageScaleMultiplier by mutableFloatStateOf(1.18f)
-    var focusZoomMultiplier by mutableFloatStateOf(1.55f)
+    private companion object {
+        const val DEFAULT_STAGE_SCALE = 1.18f
+        const val DEFAULT_FOCUS_ZOOM = 1.0f
+    }
 
-    /** The 「提示」 button: shows the single next step (text + guide rings). Off by default. */
-    var hintVisible by mutableStateOf(false)
+    var stageScaleMultiplier by mutableFloatStateOf(DEFAULT_STAGE_SCALE)
+    var focusZoomMultiplier by mutableFloatStateOf(DEFAULT_FOCUS_ZOOM)
+
+    fun restoreStageSize() {
+        stageScaleMultiplier = DEFAULT_STAGE_SCALE
+        focusZoomMultiplier = DEFAULT_FOCUS_ZOOM
+    }
+
+    var help by mutableStateOf(Help.OFF)
+        private set
+    val hintVisible get() = help == Help.STEP
+
+    // Only physical interaction dismisses an open side panel. Gaze alone must never close it.
+    var interactionId by mutableIntStateOf(0)
+        private set
+    var displayedToys by mutableIntStateOf(0)
+    var recallId by mutableIntStateOf(0)
         private set
 
-    /** The next step worth trying (null = nothing to do but watch the robot / wait for the ice). */
+    fun recallToys() {
+        recallId++
+        displayedToys = 0
+        dragInstruction = null
+    }
+
+    fun touchStage() {
+        interactionId++
+    }
+
+    fun feedback(message: String, warning: Boolean = false) {
+        statusBanner = message
+        statusIsWarning = warning
+        statusSerial++
+    }
+
+    /** The next step worth trying (null = nothing to do but watch the robot). */
+    private var lastBoard: RelayWorld? = null
+    private var suggestion: RelayHint? = null
     val hint: RelayHint?
-        get() = engine.hint(world)
+        get() {
+            if (world !== lastBoard) {
+                lastBoard = world
+                suggestion = engine.hint(world)
+            }
+            return suggestion
+        }
 
     /** Play time of the current run (ms); excludes paused / gallery time. */
     var elapsedMs by mutableLongStateOf(0L)
@@ -89,6 +161,16 @@ internal class ChronosSession {
 
     private var store: ProgressStore? = null
 
+    fun pressRoof(era: Era) {
+        val same = activeEra==era
+        focusEra(era)
+        focusZoomMultiplier = when {
+            same && focusZoomMultiplier>1.01f -> 1f
+            focusZoomMultiplier<=1.01f -> 1.26f
+            else -> focusZoomMultiplier
+        }
+    }
+
     fun focusEra(era: Era) {
         if (activeEra != era) {
             activeEra = era
@@ -96,14 +178,31 @@ internal class ChronosSession {
         }
     }
 
+    fun nextRoomAfterWin(): RelayLevel? = when (world.level) {
+        RelayLevel.HUB -> null
+        RelayLevel.LIGHT -> RelayLevel.mainRooms.firstOrNull { it !in collectedRooms }
+        else -> RelayLevel.mainRooms.firstOrNull { it.number > world.level.number && it !in collectedRooms }
+            ?: RelayLevel.mainRooms.firstOrNull { it !in collectedRooms }
+    }
+
     fun openGallery() {
+        if (stageMode == StageMode.ROOM_GALLERY) return
+        endGalleryShow()
+        preparedParts = 0
+        unpackingModels = null
+        // The gallery pauses this run. A previously acknowledged command stays queued.
+        recallToys()
         clearStatus()
         loadedLevel = null
+        dragInstruction = null
         stageMode = StageMode.ROOM_GALLERY
         hoveredLabel = null
     }
 
     fun returnToLevelPlay() {
+        if (stageMode == StageMode.LEVEL_PLAY) return
+        preparedParts = 0
+        unpackingModels = null
         clearStatus()
         stageMode = StageMode.LEVEL_PLAY
         hoveredLabel = null
@@ -114,14 +213,14 @@ internal class ChronosSession {
         val nextAssembled = assembledRooms + level
         assembledRooms = nextAssembled
         persist()
-        val nowComplete = nextAssembled.containsAll(RelayLevel.mainRooms)
+        val nowComplete = nextAssembled.completesMansion()
         audio.playCue(
             SoundEvent(if (nowComplete) SoundCue.VICTORY else SoundCue.STAGE_COMPLETE, Era.PRESENT, runId + nextAssembled.size),
             audioMuted,
         )
         statusIsWarning = false
         statusBanner = if (nowComplete) {
-            "四间时之屋拼图合拢，时之晶核点亮！隐藏终章《时之枢纽》已解锁。"
+            "四间屋子拼好，钟楼启动！终极试炼《把冬天带回家》已解锁。"
         } else {
             "已拼入「${level.title}」(${nextAssembled.size}/4)，继续拼合其余收藏房间！"
         }
@@ -129,17 +228,63 @@ internal class ChronosSession {
         return true
     }
 
+    // No independent timer: the same sight/lifecycle gate controls both the show and the walk.
+    var homecoming by mutableStateOf(Homecoming.ARRIVAL)
+        private set
+    var homecomingMs = 0L
+        private set
+    private var effectSerial = 0
+
+    fun playEffect(cue: SoundCue, era: Era = activeEra) {
+        if (!stagePaused) audio.playCue(SoundEvent(cue, era, ++effectSerial), audioMuted)
+    }
+
+    fun replayHomecoming() {
+        if (!world.won || world.level != RelayLevel.HUB) return
+        homecomingMs = 0L
+        homecoming = Homecoming.ARRIVAL
+        showId++
+        playEffect(SoundCue.VICTORY, Era.FUTURE)
+        touchStage()
+    }
+
+    private fun tickHomecoming(delta: Long) {
+        homecomingMs = (homecomingMs + delta).coerceAtMost(Homecoming.DONE.atMs)
+        val beat = Homecoming.entries.last { it.atMs <= homecomingMs }
+        if (beat == homecoming) return
+        homecoming = beat
+        beat.cue?.let {
+            playEffect(it, when (beat) {
+                Homecoming.YESTERDAY -> Era.PAST
+                Homecoming.TOMORROW -> Era.FUTURE
+                else -> Era.PRESENT
+            })
+        }
+    }
+
     fun setStageVisible(visible: Boolean) {
         stagePaused = !visible
+        if (!visible) audio.release()
     }
 
     fun toggleAudioMuted() {
         audioMuted = !audioMuted
+        if (audioMuted) audio.release()
         persist()
     }
 
+    fun dismissHint() {
+        help = Help.OFF
+    }
+
     fun toggleHint() {
-        hintVisible = !hintVisible
+        dragInstruction = null
+        clearStatus()
+        help = when (help) {
+            Help.OFF -> Help.IDEA
+            Help.IDEA -> Help.STEP
+            Help.STEP -> Help.OFF
+        }
     }
 
     fun clearStatus() {
@@ -150,26 +295,44 @@ internal class ChronosSession {
     fun tick(deltaMs: Long) {
         if (stagePaused || !stageReady) return
         val delta = deltaMs.coerceIn(0L, 64L)
-        if (!world.won) elapsedMs += delta
-        val beforeWon = world.won
-        world = engine.advance(world, activeEra, delta)
-        if (!beforeWon && world.won) onLevelWon()
+        if (world.won) {
+            if (world.level == RelayLevel.HUB) tickHomecoming(delta)
+            else homecomingMs = (homecomingMs + delta).coerceAtMost(3_600L)
+            return
+        }
+        elapsedMs += delta
+        val from = world.robotEra
+        world = engine.advance(world, delta)
+        if (world.won) {
+            queued = null
+            onLevelWon()
+        } else if (from != world.robotEra) {
+            val next = queued
+            queued = null
+            help = Help.OFF
+            if (next != null) execute(next)
+            else if (dragInstruction == null && activeEra == from) focusEra(world.robotEra)
+        }
     }
 
     private fun onLevelWon() {
         val level = world.level
+        showId++
+        homecomingMs = 0L
+        dragInstruction = null
+        hoveredLabel = null
         if (level.isMainRoom && level !in collectedRooms) collectedRooms = collectedRooms + level
         val time = elapsedMs
         val previousBest = bestTimesMs[level]
         val isRecord = previousBest == null || time < previousBest
         if (isRecord) bestTimesMs = bestTimesMs + (level to time)
         persist()
-        hintVisible = false
+        help = Help.OFF
         statusIsWarning = false
         statusBanner = buildString {
             append(
                 when {
-                    level == RelayLevel.HUB -> "终章《${level.title}》通关！发条小人走出了三间屋子。"
+                    level == RelayLevel.HUB -> "发条小人回家了。"
                     allMainRoomsCollected -> "已集齐全部 4 间微缩房间！"
                     else -> "已收藏房间「${level.title}」(${collectedRooms.size}/4)！"
                 },
@@ -180,12 +343,36 @@ internal class ChronosSession {
         statusSerial++
     }
 
+    /** Same validation for the preview and release, including a lift that has yet to dock. */
+    fun preview(command: RelayCommand): RelayResult {
+        if (!world.onMove) return engine.execute(world, command)
+        if (world.robotEra == Era.FUTURE || queued != null) {
+            val wait = if (queued == null) "小人就要到家了。" else "已记下一步，轻捏撤回可以取消。"
+            return RelayResult(world, false, wait)
+        }
+        return engine.execute(engine.advance(world, 10_000), command).copy(world = world)
+    }
+
     fun execute(command: RelayCommand): RelayResult {
+        if (world.onMove) {
+            val preview = preview(command)
+            if (preview.accepted) {
+                queued = command
+                help = Help.OFF
+                feedback("小人到岸后执行，轻捏撤回可以取消。")
+            } else preview.message?.let { feedback(it, true) }
+            return preview.copy(world = world)
+        }
         val result = engine.execute(world, command)
+        if (result.accepted) {
+            if (history.size == 96) history.removeFirst()
+            history.addLast(world)
+            undoCount = history.size
+        }
         world = result.world
         if (result.accepted) {
-            hintVisible = false
-            if (!controlsSeen && world.level == RelayLevel.BRIDGE && world.isDayOpen(Era.PAST)) {
+            help = Help.OFF
+            if (!controlsSeen && command.stores) {
                 controlsSeen = true
                 persist()
             }
@@ -197,7 +384,113 @@ internal class ChronosSession {
         return result
     }
 
+    fun undo() {
+        if (!canUndo) return
+        if (queued != null) {
+            queued = null
+            feedback("已取消下一步。")
+            return
+        }
+        // A checkpoint predates the change and any walking it caused. Never mutate collected rewards.
+        world = history.removeLast().copy(lastSound = null)
+        undoCount = history.size
+        help = Help.OFF
+        dragInstruction = null
+        hoveredLabel = null
+        focusEra(world.robotEra)
+        runId++
+        playEffect(SoundCue.INTERACT)
+        feedback("已撤回上一步。")
+    }
+
+    private data class Visit(
+        val board: RelayWorld, val time: Long, val active: Era, val undo: List<RelayWorld>,
+        val queue: RelayCommand?, val beat: Homecoming, val animation: Long,
+    )
+    // Switching rooms freezes the whole run, including one queued move or an unfinished show.
+    private val visits = mutableMapOf<RelayLevel, Visit>()
+    private var beforeShow by mutableStateOf<Visit?>(null)
+    val galleryShow get() = beforeShow != null
+    val canWatchEnding get() = finaleShowcaseUnlocked && RelayLevel.HUB in bestTimesMs
+
+    private fun snapshot() = Visit(world,elapsedMs,activeEra,history.toList(),queued,homecoming,homecomingMs)
+
+    private fun resume(visit: Visit) {
+        world = visit.board.copy(lastSound=null)
+        activeEra = visit.active
+        elapsedMs = visit.time
+        history.clear()
+        history.addAll(visit.undo)
+        undoCount = history.size
+        queued = visit.queue
+        homecoming = visit.beat
+        homecomingMs = visit.animation
+    }
+
+    /**
+     * A record is already durable proof of completion in this edition. Construct a reachable
+     * end pose after relaunch without dispatching moves, scoring or replacing the current run.
+     */
+    private fun endingPose():RelayWorld {
+        val last = if (world.finale) world else visits[RelayLevel.HUB]?.board
+        if (last?.won==true) return last.copy(lastSound=null)
+        var pose = engine.start(RelayLevel.HUB)
+        repeat(40) {
+            if (pose.won) return pose.copy(lastSound=null)
+            pose = if (pose.clearPath) engine.advance(pose,10_000)
+            else engine.execute(pose,checkNotNull(engine.hint(pose)).command).world
+        }
+        error("Ending pose inaccessible")
+    }
+
+    fun watchFromGallery(): Boolean {
+        if (stageMode!=StageMode.ROOM_GALLERY || !canWatchEnding) return false
+        val pose = endingPose()
+        beforeShow = snapshot()
+        returnToLevelPlay()
+        resume(Visit(pose,bestTimesMs.getValue(RelayLevel.HUB),Era.FUTURE,emptyList(),null,Homecoming.ARRIVAL,0))
+        help = Help.OFF
+        showId++
+        runId++
+        return true
+    }
+
+    private fun endGalleryShow() {
+        val prior = beforeShow ?: return
+        beforeShow = null
+        resume(prior)
+        if (loadedLevel!=world.level) loadedLevel = null
+        runId++
+    }
+
+    fun select(level: RelayLevel) {
+        if (level == RelayLevel.HUB && !finaleShowcaseUnlocked) return
+        endGalleryShow()
+        if (level == world.level) {
+            returnToLevelPlay()
+            return
+        }
+        visits[world.level] = snapshot()
+        val paused = visits.remove(level)
+        reset(level)
+        if (paused != null) resume(paused)
+    }
+
     fun reset(level: RelayLevel = world.level) {
+        if (level == RelayLevel.HUB && !finaleShowcaseUnlocked) return
+        endGalleryShow()
+        visits.remove(level)
+        history.clear()
+        undoCount = 0
+        queued = null
+        homecoming = Homecoming.ARRIVAL
+        homecomingMs = 0L
+        recallToys()
+        if (level != world.level || stageMode != StageMode.LEVEL_PLAY) {
+            loadedLevel = null
+            preparedParts = 0
+            unpackingModels = null
+        }
         world = engine.start(level)
         activeEra = Era.PAST
         dragInstruction = null
@@ -207,7 +500,7 @@ internal class ChronosSession {
         statusSerial++
         stageMode = StageMode.LEVEL_PLAY
         elapsedMs = 0L
-        hintVisible = false
+        help = Help.OFF
         runId++
         persist()
     }
@@ -215,11 +508,13 @@ internal class ChronosSession {
     /** Enters the hidden finale (only after all four rooms are assembled in the gallery). */
     fun startFinale(): Boolean {
         if (!finaleShowcaseUnlocked) return false
-        reset(RelayLevel.HUB)
+        val fromGallery = stageMode==StageMode.ROOM_GALLERY
+        select(RelayLevel.HUB)
+        if (fromGallery && world.won && homecoming==Homecoming.DONE) reset()
         return true
     }
 
-    /** Has the player crossed the opening bridge? */
+    /** Has the player already used the vault? */
     var controlsSeen by mutableStateOf(false)
         private set
 
@@ -227,13 +522,25 @@ internal class ChronosSession {
     fun attachStore(store: ProgressStore) {
         if (this.store != null) return
         this.store = store
-        val saved = store.load()
+        applyProgress(store.load())
+    }
+
+    /** Confirmed in settings. Save one fresh snapshot, exactly as on first launch. */
+    fun resetAllProgress() {
+        restoreStageSize()
+        applyProgress(ProgressSnapshot())
+    }
+
+    private fun applyProgress(saved: ProgressSnapshot) {
+        beforeShow = null
+        visits.clear()
         collectedRooms = saved.collected
-        assembledRooms = saved.assembled
+        assembledRooms = saved.assembled.intersect(collectedRooms).intersect(RelayLevel.mainRooms.toSet())
         bestTimesMs = saved.bestTimesMs
         audioMuted = saved.audioMuted
         controlsSeen = saved.controlsSeen
-        reset(saved.currentLevel)
+        reset(if (saved.currentLevel == RelayLevel.HUB && !finaleShowcaseUnlocked) RelayLevel.ORCHARD else saved.currentLevel)
+        if (allMainRoomsCollected && !finaleShowcaseUnlocked) openGallery()
     }
 
     private fun persist() {
@@ -241,7 +548,7 @@ internal class ChronosSession {
             ProgressSnapshot(
                 collected = collectedRooms,
                 assembled = assembledRooms,
-                currentLevel = world.level,
+                currentLevel = beforeShow?.board?.level ?: world.level,
                 audioMuted = audioMuted,
                 bestTimesMs = bestTimesMs,
                 controlsSeen = controlsSeen,

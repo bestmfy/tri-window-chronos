@@ -40,3 +40,7 @@ google-services.json
 keystore.properties
 *.p12
 *.pem
+
+# Vibe Lab local draft and upload assets
+/.vibelab/
+/assets/

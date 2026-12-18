@@ -1,17 +1,11 @@
 package com.spaceapp.triwindowchronos.content
 
 import com.pico.spatial.core.math.Vector3
-import com.spaceapp.triwindowchronos.Era
-import com.spaceapp.triwindowchronos.RelayPlacement
-import com.spaceapp.triwindowchronos.RelayLevel
-import com.spaceapp.triwindowchronos.RelayPropId
-import com.spaceapp.triwindowchronos.RelaySlot
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.sin
-import kotlin.math.sqrt
+import com.spaceapp.triwindowchronos.*
+import com.spaceapp.triwindowchronos.Era.*
+import com.spaceapp.triwindowchronos.RelayLevel.*
+import com.spaceapp.triwindowchronos.Site.*
+import kotlin.math.*
 
 internal data class StageEnvelope(val halfX: Float, val halfY: Float, val halfZ: Float)
 
@@ -23,170 +17,97 @@ internal data class EraAnimState(
     var scale: Float,
 )
 
-/** A round keep-out footprint (furniture) on a room floor. */
-internal data class StageObstacle(val x: Float, val z: Float, val r: Float)
 
-/**
- * Pure, unit-testable geometry of the 3-era relay stage:
- * room coordinates, era layout, stage<->room transforms, drop zones, magnetic slot snapping and
- * collision-aware free-drop settling. No ECS / Android / Compose types in here.
- *
- * Coordinates: "local" = inside one era cabin (meters, cabin floor center at origin);
- * "stage" = the shared stage space before the container scale is applied.
- *
- * One layout serves every level: the engine decides which slots exist on which day, this module only says
- * where a slot is. Everything sits on the two ledges of the chasm cabin, so the same coordinates are valid
- * with and without a chasm.
- */
+/** Metres, +Z towards the viewer. Contact points, trigger centres and renderer share this frame. */
 internal object StageGeometry {
-    const val FLOOR_Y = 0.024f
+    // The four original playsets share this single metre conversion. A full roof spans 33 cm.
+    const val UNIT = .080f
+    fun pt(x:Float,y:Float,z:Float) = Vector3(UNIT*x,UNIT*y,UNIT*z)
+    const val FLOOR_Y = 1.572f*UNIT
+    const val LANE = 1.09f*UNIT
+    const val TABLE_PITCH = 11f
+    const val TRAY_Y = .52f*UNIT
+    const val TRAY_Z = 2.018f*UNIT
+    const val FRONT_LANE = 1.101f*UNIT
+    const val ROBOT_SCALE = UNIT*.831f/.0772f
+    const val GRID = .917f*UNIT
+    const val AXIS_HEIGHT = 3.716f*UNIT
+    const val LIFT_TRAVEL = .484f*UNIT
+    const val ROOF_Y = 5.31f*UNIT
+    const val ROOF_Z = .016f
+    val ROOF_SIZE = Vector3(.169f,.040f,.100f)
+    fun seatSize(site: Site): Vector3 = when {
+        site == VAULT -> Vector3(.140f,.108f,.105f)
+        site.socket in 0..8 -> Vector3(.056f,.050f,.029f)
+        site == WELL || site == DRAIN -> Vector3(.066f,.056f,.062f)
+        site == BASKET || site == FIRE || site == LOAD -> Vector3(.076f,.062f,.065f)
+        else -> Vector3(.048f,.048f,.039f)
+    }
+    private val cp = cos(TABLE_PITCH * PI.toFloat() / 180f)
+    private val sp = sin(TABLE_PITCH * PI.toFloat() / 180f)
+    val VAULT_POS = Vector3(-.41f,-.300f,.129f)
+    private val WING_VAULT = Vector3(-.507f,-.323f,.119f)
+    fun vaultPos(level: RelayLevel) = if (level == HUB) WING_VAULT else VAULT_POS
+    fun vaultItemPos(level: RelayLevel) = vaultPos(level).let { Vector3(it.x,it.y+.077f,it.z) }
+    fun ramp(t: Float): Float = t.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+    fun lerp(a: Vector3, b: Vector3, t: Float) =
+        Vector3(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t))
+    fun between(v: Long, a: Long, b: Long) = ((v-a).toFloat()/(b-a)).coerceIn(0f, 1f)
+    fun screenDist(p: Vector3, q: Vector3) = hypot(p.x-q.x, p.y-q.y)
+    fun dist(a: Vector3, b: Vector3) = hypot(screenDist(a,b), a.z-b.z)
+    fun isQuickTap(distance: Float, ms: Long) = distance < .008f || (ms < 245 && distance < .014f)
 
-    // Era layout (focused cabin zooms in, the other two slide outward)
-    const val SIDE_SCALE = 0.68f
-    const val ACTIVE_Y = -0.055f
-    const val SIDE_Y = -0.040f
-    const val ACTIVE_Z = 0.060f
-    const val SIDE_Z = -0.095f
+    /** A legal green snap wins over short tap heuristics, including on a reduced side rack. */
+    fun quickRelease(distance:Float,ms:Long,snap:Boolean) = !snap && isQuickTap(distance,ms)
+    fun canFlick(id:Piece?,distance:Float) = id?.switch == true && distance < .109f
 
-    // Right-wall exit door (every day) and left-wall entrance (today / tomorrow)
-    const val WALL_DOOR_X = 0.138f
-    const val WALL_DOOR_Z = 0.020f
-    val ROBOT_START = Vector3(-0.126f, FLOOR_Y, 0.062f)
-    val ROBOT_DOOR = Vector3(WALL_DOOR_X - 0.010f, FLOOR_Y, WALL_DOOR_Z)
-
-    // Semantic slots
-    val CHASM_BRIDGE_TARGET = Vector3(0.002f, FLOOR_Y + 0.006f, 0.036f)
-    // Floor furniture stays on the right ledge (x >= 0.052); the chasm has no floor to stand on.
-    val PLATE_POS = Vector3(0.088f, FLOOR_Y, -0.044f)
-    private val TREE_PLATE = Vector3(-0.057f, FLOOR_Y, 0.027f)
-    fun platePosition(level: RelayLevel): Vector3 = if (level == RelayLevel.TREE) TREE_PLATE else PLATE_POS
-    val POT_POS = Vector3(0.081f, FLOOR_Y, 0.047f)
-    val FIREPLACE_POS = Vector3(-0.092f, FLOOR_Y, -0.050f)
-    val HEARTH_GRATE_POS = Vector3(-0.092f, FLOOR_Y, 0.002f)
-    val DOOR_LOCK_POS = Vector3(WALL_DOOR_X - 0.012f, FLOOR_Y + 0.030f, WALL_DOOR_Z)
-    val FRUIT_ON_TREE = Vector3(0.053f, FLOOR_Y + 0.054f, 0.072f)
-
-    // Resting spots on the floor
-    /** Leaning against the back wall, on the free left ledge (levels without a fireplace). */
-    val PLANK_REST = Vector3(-0.092f, FLOOR_Y, -0.056f)
-    /** Standing at the front-left when the fireplace occupies the back-left corner. */
-    val PLANK_REST_WITH_FIRE = Vector3(-0.080f, FLOOR_Y, 0.056f)
-    const val PLANK_LEAN_PITCH = -11f
-    // Keep the unweighted plate visible in the future, even before the kettle moves.
-    val KETTLE_REST = Vector3(0.084f, FLOOR_Y, 0.061f)
-    val KEY_REST = Vector3(0.126f, FLOOR_Y, 0.050f)
-    val FRUIT_REST = Vector3(-0.068f, FLOOR_Y, 0.056f)
-    val SAPLING_REST = Vector3(-0.064f, FLOOR_Y, 0.038f)
-
-    // Foreground Time-Vault
-    val VAULT_POS = Vector3(0.0f, -0.255f, 0.235f)
-    val VAULT_ITEM_POS = Vector3(VAULT_POS.x, VAULT_POS.y + 0.084f, VAULT_POS.z)
-
-    // Walkable floor rectangle for free drops
-    const val FLOOR_MIN_X = -0.118f
-    const val FLOOR_MAX_X = 0.118f
-    const val FLOOR_MIN_Z = -0.058f
-    const val FLOOR_MAX_Z = 0.070f
-
-    // Chasm band (x range with no floor): only the plank may rest over it
-    const val CHASM_MIN_X = -0.048f
-    const val CHASM_MAX_X = 0.052f
-
-    // Interaction tuning
-    /** A dragged prop released within this distance of a valid slot snaps onto it. */
-    const val SNAP_RADIUS = 0.105f
-    const val POUR_RADIUS = 0.090f
-    const val PROP_RADIUS = 0.018f
-    const val PROP_SPACING = 0.044f
-
-    /** Time-Vault drop zone: below & in front of the cabins (never overlapping a cabin floor). */
-    const val VAULT_ZONE_MAX_Y = -0.120f
-    // A ray drag may change only X and Y. Accept the rear edge of the focused room as well.
-    const val VAULT_ZONE_MIN_Z = -0.060f
-    const val VAULT_CORE_RADIUS = 0.130f
-
-    // Quick-tap (pinch without dragging) recognition: tiny motion always counts; a little jitter
-    // still counts when the pinch was short.
-    const val QUICK_TAP_DIST = 0.012f
-    const val QUICK_TAP_FAST_DIST = 0.035f
-    const val QUICK_TAP_FAST_MS = 400L
-
-    private const val GRID_STEP = 0.005f
-
-    fun dist(a: Vector3, b: Vector3): Float {
-        val dx = a.x - b.x
-        val dy = a.y - b.y
-        val dz = a.z - b.z
-        return sqrt(dx * dx + dy * dy + dz * dz)
+    /** Safe for the full zoom sweep, the two toy stands and the highest point of the celebration. */
+    fun clearForHud(level:RelayLevel,zoom:Float):Float = when {
+        level==HUB -> .613f
+        zoom>1.01f -> .73f
+        else -> .793f
     }
 
-    fun dist2D(a: Vector3, b: Vector3): Float {
-        val dx = a.x - b.x
-        val dz = a.z - b.z
-        return sqrt(dx * dx + dz * dz)
+    fun computeStageEnvelope(focusScale: Float, level: RelayLevel = ORCHARD): StageEnvelope {
+        val k = focusScale.coerceIn(1f,1.52f)-1f
+        return if (level == HUB) StageEnvelope(.651f,.522f,.357f)
+        else StageEnvelope(.576f+k*.092f,.366f+k*.294f,.36f)
     }
 
-    fun computeStageEnvelope(focusScale: Float): StageEnvelope {
-        val halfActive = 0.165f * focusScale
-        val halfSide = 0.165f * SIDE_SCALE
-        val pairDist = halfActive + halfSide + 0.072f
-        val sideDist = 0.330f * SIDE_SCALE + 0.064f
-        val totalSpan = (pairDist + sideDist) + halfActive + halfSide
-        val halfX = max(pairDist + halfSide, totalSpan * 0.54f) + 0.045f
-        val topY = ACTIVE_Y + 0.222f * focusScale
-        val bottomY = VAULT_POS.y - 0.015f
-        val halfY = max(abs(topY), abs(bottomY)) + 0.035f
-        return StageEnvelope(halfX = halfX, halfY = halfY, halfZ = 0.36f)
+    /** Bounds are measured in the owner's frame, including any previous uniform scale.
+     * The design envelope also reserves the positions of initially hidden, movable parts. */
+    fun fitScale(wanted:Float, current:Float, envelope:StageEnvelope, low:Vector3, high:Vector3):Float {
+        fun limit(negative:Float,positive:Float,half:Float):Float {
+            val radius = max(abs(negative),abs(positive))
+            return if (!radius.isFinite() || radius<=0f) wanted else wanted*half*current/radius
+        }
+        return minOf(wanted,limit(low.x,high.x,envelope.halfX),
+            limit(low.y,high.y,envelope.halfY),limit(low.z,high.z,envelope.halfZ))
     }
 
-    fun computeTargetAnim(era: Era, activeEra: Era, focusScale: Float): EraAnimState {
-        val halfActive = 0.165f * focusScale
-        val halfSide = 0.165f * SIDE_SCALE
-        val pairDist = halfActive + halfSide + 0.072f
-        val sideDist = 0.330f * SIDE_SCALE + 0.064f
-
-        val (xPast, xPresent, xFuture) = when (activeEra) {
-            Era.PRESENT -> Triple(-pairDist, 0f, pairDist)
-            Era.PAST -> {
-                val total = pairDist + sideDist
-                val left = -total * 0.5f + (halfActive - halfSide) * 0.35f
-                Triple(left, left + pairDist, left + pairDist + sideDist)
-            }
-            Era.FUTURE -> {
-                val total = pairDist + sideDist
-                val right = total * 0.5f - (halfActive - halfSide) * 0.35f
-                Triple(right - pairDist - sideDist, right - pairDist, right)
-            }
-        }
-
-        val isActive = era == activeEra
-        val x = when (era) {
-            Era.PAST -> xPast
-            Era.PRESENT -> xPresent
-            Era.FUTURE -> xFuture
-        }
-        val yaw = when {
-            isActive -> 0f
-            era == Era.PAST -> 16f
-            era == Era.FUTURE -> -16f
-            else -> if (activeEra == Era.PAST) -11f else 11f
-        }
-        return EraAnimState(
-            x = x,
-            y = if (isActive) ACTIVE_Y else SIDE_Y,
-            z = if (isActive) ACTIVE_Z else SIDE_Z,
-            yaw = yaw,
-            scale = if (isActive) focusScale else SIDE_SCALE,
-        )
+    fun computeTargetAnim(day: Era, active: Era, zoom: Float, level: RelayLevel = ORCHARD): EraAnimState {
+        if (level == HUB) return ClockhousePath.room(day)
+        val focus = zoom.coerceIn(1f,1.52f)
+        val other = 1f-(focus-1f)*.30f
+        val width = 4.166f*UNIT
+        val aisle = .260f*UNIT
+        val full = width*(focus+other*2)+aisle*2
+        val k = if (day == active) focus else other
+        val prior = day.ordinal*(width*other+aisle)+if (day.ordinal>active.ordinal) width*(focus-other) else 0f
+        // Keep the walking lane on the same horizontal plane when the player looks at an enlarged room.
+        return EraAnimState(-full/2+prior+k*width/2, -.151f-(k-1f)*(FLOOR_Y*cp-LANE*sp),
+            -.099f-(k-1f)*(FLOOR_Y*sp+LANE*cp),0f,k)
     }
 
     fun localToStage(a: EraAnimState, local: Vector3): Vector3 {
         val rad = a.yaw * (PI.toFloat() / 180f)
         val c = cos(rad)
         val s = sin(rad)
-        val rx = (local.x * c + local.z * s) * a.scale
-        val rz = (-local.x * s + local.z * c) * a.scale
-        return Vector3(a.x + rx, a.y + local.y * a.scale, a.z + rz)
+        val y = local.y * cp - local.z * sp
+        val z = local.y * sp + local.z * cp
+        return Vector3(a.x + (local.x * c + z * s) * a.scale, a.y + y * a.scale,
+            a.z + (-local.x * s + z * c) * a.scale)
     }
 
     fun stageToLocal(a: EraAnimState, stage: Vector3): Vector3 {
@@ -196,136 +117,340 @@ internal object StageGeometry {
         val rad = -a.yaw * (PI.toFloat() / 180f)
         val c = cos(rad)
         val s = sin(rad)
-        return Vector3(dx * c + dz * s, dy, -dx * s + dz * c)
+        val z = -dx * s + dz * c
+        return Vector3(dx * c + dz * s, dy * cp + z * sp, -dy * sp + z * cp)
     }
 
-    /** Center of an era cabin in stage space (used to decide which cabin a vaulted item was dropped into). */
-    fun eraCenterInStage(a: EraAnimState): Vector3 = Vector3(a.x, a.y + 0.075f * a.scale, a.z)
-
-    /** True when a prop released at [stagePos] was clearly pulled down & forward into the Time-Vault. */
-    fun isVaultDrop(stagePos: Vector3): Boolean =
-        stagePos.y < VAULT_ZONE_MAX_Y && abs(stagePos.x - VAULT_POS.x) < VAULT_CORE_RADIUS &&
-            stagePos.z > VAULT_ZONE_MIN_Z
-
-    fun isQuickTap(totalDragDist: Float, durationMs: Long): Boolean =
-        totalDragDist <= QUICK_TAP_DIST ||
-            (totalDragDist < QUICK_TAP_FAST_DIST && durationMs < QUICK_TAP_FAST_MS)
-
-    /** If a vaulted item is dragged right onto one of the side cabins, it drops into that era instead. */
-    fun resolveVaultDropEra(activeEra: Era, stagePos: Vector3, centers: Map<Era, Vector3>): Era {
-        var bestEra = activeEra
-        val activeCenter = centers[activeEra] ?: return activeEra
-        var bestDist = dist(stagePos, activeCenter)
-        for (era in Era.entries) {
-            if (era == activeEra) continue
-            val center = centers[era] ?: continue
-            val d = dist(stagePos, center)
-            if (d < 0.17f && d + 0.04f < bestDist) {
-                bestDist = d
-                bestEra = era
-            }
-        }
-        return bestEra
+    fun dragProp(origin: Vector3, delta: Vector3, level: RelayLevel, zoom: Float): Vector3 {
+        val env = computeStageEnvelope(zoom, level)
+        return Vector3((origin.x + delta.x).coerceIn(-env.halfX + 0.052f, env.halfX - 0.052f),
+            (origin.y + delta.y).coerceIn(-env.halfY + 0.022f, env.halfY - 0.085f),
+            (origin.z + delta.z).coerceIn(-0.222f, 0.310f))
     }
 
-    /** Room-local position of a semantic slot, or null for free / absent placements. */
-    fun slotPosition(slot: RelaySlot, level: RelayLevel = RelayLevel.BRIDGE): Vector3? = when (slot) {
-        RelaySlot.POT -> Vector3(POT_POS.x, FLOOR_Y + 0.031f, POT_POS.z)
-        RelaySlot.CHASM -> CHASM_BRIDGE_TARGET
-        RelaySlot.PLATE -> platePosition(level).let { Vector3(it.x, FLOOR_Y + 0.007f, it.z) }
-        RelaySlot.HEARTH -> Vector3(HEARTH_GRATE_POS.x, FLOOR_Y + 0.012f, HEARTH_GRATE_POS.z)
-        RelaySlot.DOOR -> DOOR_LOCK_POS
-        else -> null
+
+    // A flat ray on a distant controller has little or no depth travel. Deliberate 3D
+    // movement also tests depth, so carrying a part right past the mouth won't catch it.
+    fun touchesDepth(from: Vector3, hand: Vector3, to: Vector3, radius: Float) =
+        abs(from.z-hand.z) < .036f || abs(hand.z-to.z) <= maxOf(.075f, radius*1.37f)
+    /** Pots, baskets and drip trays can be closer than an eye-friendly magnet radius.
+     * Avoid offering a second target through a resting object. For neighbours the
+     * release must be closer to the destination than to the starting grip. */
+    fun approaches(from:Vector3, hand:Vector3, to:Vector3, radius:Float):Boolean {
+        val remaining = screenDist(hand,to)
+        if (remaining>radius) return false
+        if (screenDist(from,to)<=radius*1.20f && remaining>=screenDist(hand,from)) return false
+        return touchesDepth(from,hand,to,radius)
     }
 
-    /** True when the level has a fireplace (the fireplace occupies the back-left corner on every day). */
-    fun hasFireplace(level: RelayLevel): Boolean = level == RelayLevel.KEY || level == RelayLevel.HUB
-
-    fun plankRestPosition(level: RelayLevel): Vector3 = if (hasFireplace(level)) PLANK_REST_WITH_FIRE else PLANK_REST
-
-    fun defaultRestPos(level: RelayLevel, propId: RelayPropId): Vector3 = when (propId) {
-        RelayPropId.PLANK -> plankRestPosition(level)
-        RelayPropId.KETTLE -> if (level == RelayLevel.HUB) Vector3(-0.070f, FLOOR_Y, -0.001f) else KETTLE_REST
-        RelayPropId.KEY -> if (level == RelayLevel.HUB) Vector3(0.129f, FLOOR_Y, -0.004f) else KEY_REST
-        RelayPropId.FRUIT -> FRUIT_REST
-        RelayPropId.PLANT -> SAPLING_REST
+    fun isVaultDrop(stagePos: Vector3, level: RelayLevel = ORCHARD): Boolean {
+        val v = vaultPos(level)
+        return abs(stagePos.x-v.x)<.084f && stagePos.y-v.y in -.030f.. .114f
     }
 
-    /** The single source of truth for where a prop is drawn inside an era room. */
-    fun computeLocalPosition(level: RelayLevel, propId: RelayPropId, placement: RelayPlacement, freePos: Vector3?): Vector3 =
-        when (placement.location) {
-            RelaySlot.FLOOR -> freePos ?: defaultRestPos(level, propId)
-            RelaySlot.ON_TREE -> FRUIT_ON_TREE
-            RelaySlot.ABSENT -> defaultRestPos(level, propId)
-            else -> slotPosition(placement.location, level) ?: defaultRestPos(level, propId)
-        }
+    fun vaultDestination(stage: Vector3, rooms: Map<Era, EraAnimState>): Era? =
+        rooms.entries.minByOrNull { (_, a) ->
+            val dx = (stage.x-a.x)/a.scale
+            val dy = (stage.y-a.y)/a.scale-.187f
+            dx*dx+dy*dy
+        }?.takeIf { (_, a) ->
+            abs(stage.x-a.x) <= a.scale*.178f && (stage.y-a.y)/a.scale in -.056f.. .475f
+        }?.key
 
-    /** Nearest semantic slot within [SNAP_RADIUS] of [local], or null for a free floor drop. */
-    fun nearestSlot(candidates: List<Pair<RelaySlot, Vector3>>, local: Vector3): RelaySlot? {
-        var best: RelaySlot? = null
-        var bestDist = SNAP_RADIUS
-        for ((slot, pos) in candidates) {
-            val d = dist2D(local, pos)
-            if (d < bestDist) {
-                bestDist = d
-                best = slot
-            }
-        }
-        return best
+    const val GALLERY_BASE = -0.187f
+    const val GALLERY_Z = -0.055f
+    const val GALLERY_CENTER = GALLERY_BASE + 0.236f
+    val CLOCK_GRIP = Vector3(0.067f, 0.075f, 0.067f)
+    fun swingAngle(angle: Float, dx: Float): Float =
+        (angle + dx * 57.29578f / ClockhousePath.PENDULUM_ARM)
+            .coerceIn(-ClockhousePath.MAX_ANGLE, ClockhousePath.MAX_ANGLE)
+
+    val CORE_HIT_SIZE = Vector3(0.082f, 0.085f, 0.074f)
+
+    fun gallerySlot(level: RelayLevel): Vector3 {
+        require(level.isMainRoom)
+        val left = level == ORCHARD || level == LIGHT
+        val bottom = level == ORCHARD || level == SNOW
+        return Vector3(if (left) -0.162f else 0.162f,
+            GALLERY_BASE + if (bottom) 0.022f else 0.242f, GALLERY_Z + 0.004f)
     }
 
-    /**
-     * Settles a free (non-slot) drop: clamps to the floor and pushes the prop out of furniture, the chasm
-     * (unless it is the plank) and [others] (already placed props). Takes the nearest free cell on a fine
-     * grid, so clamping at the border can never leave a prop inside furniture or on top of another prop.
-     */
-    fun settleFreeDrop(
-        propId: RelayPropId,
-        local: Vector3,
-        obstacles: List<StageObstacle>,
-        avoidChasm: Boolean,
-        others: List<Vector3>,
-    ): Vector3 {
-        val x = local.x.coerceIn(FLOOR_MIN_X, FLOOR_MAX_X)
-        val z = local.z.coerceIn(FLOOR_MIN_Z, FLOOR_MAX_Z)
-        val keepOffChasm = avoidChasm && propId != RelayPropId.PLANK
+    fun galleryTray(level: RelayLevel): Vector3 {
+        require(level.isMainRoom)
+        val x = (level.number - 2.5f) * 0.230f
+        return Vector3(x,-.296f,if (abs(x)>.20f) .137f else .152f)
+    }
 
-        fun isFree(px: Float, pz: Float): Boolean {
-            for (o in obstacles) {
-                val dx = px - o.x
-                val dz = pz - o.z
-                val minD = o.r + PROP_RADIUS
-                if (dx * dx + dz * dz < minD * minD) return false
-            }
-            if (keepOffChasm && px > CHASM_MIN_X - PROP_RADIUS && px < CHASM_MAX_X + PROP_RADIUS) return false
-            for (other in others) {
-                val dx = px - other.x
-                val dz = pz - other.z
-                if (dx * dx + dz * dz < PROP_SPACING * PROP_SPACING) return false
-            }
-            return true
+    fun dragMiniature(pos: Vector3, delta: Vector3, scale: Float): Vector3 {
+        val gain = 1.40f / scale.coerceAtLeast(0.30f)
+        return Vector3((pos.x + delta.x * gain).coerceIn(-0.464f, 0.464f),
+            (pos.y + delta.y * gain).coerceIn(-0.335f, 0.249f),
+            (pos.z + delta.z * gain).coerceIn(-0.25f, 0.275f))
+    }
+
+    // The ray can remain at tray depth throughout a drag. Only the visible slot matters.
+    fun fitsGallerySlot(piece: Vector3, slot: Vector3): Boolean {
+        val x = (piece.x - slot.x) / 0.145f
+        val y = (piece.y - slot.y) / 0.105f
+        return x * x + y * y <= 1f
+    }
+
+
+    fun toyHitSize(toy: Toy):Vector3 {
+        val width = maxOf(toy.width + .006f,.039f)
+        return Vector3(width,maxOf(.035f,toy.height+.005f),minOf(width,.046f))
+    }
+
+    fun toys(level: RelayLevel, day: Era): List<ToySeat> {
+        if (level == HUB) return emptyList()
+        val main = when (level) {
+            ORCHARD -> listOf(Toy.PINWHEEL, Toy.CUP, Toy.BIRD)
+            SNOW -> listOf(Toy.CUP, Toy.MUSIC_BOX, Toy.GLOBE)
+            GEAR -> listOf(Toy.CUP, Toy.WHEEL, Toy.TOP)
+            else -> listOf(Toy.PINWHEEL, Toy.BIRD, Toy.PRISM)
+        }[day.ordinal]
+        val seat = ToySeat(day,main,-1.522f*UNIT)
+        if (level == ORCHARD && day == PAST) return listOf(seat,ToySeat(day,Toy.ROCKER,1.498f*UNIT))
+        val small = if (day == PRESENT) Toy.LAMP else Toy.BELL
+        return listOf(seat,ToySeat(day,small,1.519f*UNIT,hanging=level != GEAR))
+    }
+
+    const val HOOK_Y = 1.344f*UNIT
+    const val HOOK_Z = 2.009f*UNIT
+
+    /** The toy's handle stays attached while it swings. Offsets are in the toy's own units. */
+    fun swingOffset(kind: Toy, degrees: Float): Vector3 {
+        val r = kind.height * 0.5f
+        val theta = degrees * PI.toFloat() / 180f
+        return Vector3(r * sin(theta), r * (1f - cos(theta)), 0f)
+    }
+
+    // The two rockers are circular arcs. Roll the centre by the arc length without sliding.
+    private const val ROCK_RADIUS = .632f*UNIT
+    fun rockerPivot(angle:Float) = Vector3(-ROCK_RADIUS*angle*(PI.toFloat()/180f),
+        ROCK_RADIUS-Toy.ROCKER.height/2,0f)
+
+    // A small fan of coloured light stays inside the two-peg play stand.
+    fun spectrumPoint(peg:Int, band:Int):Vector3 {
+        val direction = if (peg==0) -1f else 1f
+        val theta = (26f+band*9f)*PI.toFloat()/180f
+        return Vector3(pegX(peg)+direction*.073f*cos(theta),
+            SHELF_Y+.045f+.073f*sin(theta),SHELF_Z+.020f)
+    }
+
+    const val SHELF_Y = -0.304f
+    const val SHELF_Z = 0.192f
+    const val SHELF_X = 0.354f
+    private const val PEG = 0.073f
+    fun pegX(i: Int) = SHELF_X + if (i == 0) -PEG else PEG
+    fun displayScale(toy: Toy) = toy.scale * 1.93f
+    fun displayPose(toy: Toy, i: Int): ToyPose {
+        val scale = displayScale(toy)
+        return ToyPose(Vector3(pegX(i), SHELF_Y + toy.height * scale * 0.5f, SHELF_Z), scale, 0f, 0f)
+    }
+
+    fun roomToyPosition(seat: Toy) = TRAY_Y + seat.height * seat.scale * 0.5f
+    fun seatPose(seat: ToySeat, room: EraAnimState): ToyPose {
+        val local = if (seat.hanging)
+            Vector3(seat.x, HOOK_Y - seat.toy.height * seat.toy.scale * 0.5f, HOOK_Z)
+        else Vector3(seat.x, roomToyPosition(seat.toy), seat.z)
+        return ToyPose(localToStage(room, local), room.scale * seat.toy.scale, TABLE_PITCH, room.yaw)
+    }
+
+    /** The occupied peg can be replaced explicitly. A loose toss uses a free peg first. */
+    fun shelfSlot(p: Vector3, first: Boolean, second: Boolean): Int {
+        if (abs(p.x - SHELF_X) < 0.156f && abs(p.y - SHELF_Y) < 0.116f)
+            return if (p.x < SHELF_X) 0 else 1
+        return when {
+            !first -> 0
+            !second -> 1
+            p.x < SHELF_X -> 0
+            else -> 1
+        }
+    }
+
+    fun handPoint(a: Vector3, d: Vector3, envelope: StageEnvelope): Vector3 {
+        val hx = envelope.halfX - 0.075f
+        return Vector3((a.x + d.x).coerceIn(-hx, hx),
+            (a.y + d.y).coerceIn(SHELF_Y, minOf(0.240f, envelope.halfY - 0.075f)),
+            (a.z + d.z).coerceIn(-0.17f, 0.288f))
+    }
+
+    /** Follow the hand in depth. A screen-plane pinch also lifts the object clear of furniture. */
+    fun handPose(kind: Toy, start: ToyPose, p: Vector3, pull: Float = 0f): ToyPose {
+        val lift = ramp(max(dist(start.centre, p), pull) / 0.105f)
+        // Tall toys on the enlarged tray already reach z=0.289. Keep a small lift
+        // available there while leaving clearance for the front of the display model.
+        val centre = Vector3(p.x, p.y, p.z + (0.309f - p.z).coerceIn(0f, 0.067f) * lift)
+        return ToyPose(centre, start.scale + (displayScale(kind) - start.scale) * lift,
+            start.pitch * (1f - lift), start.yaw * (1f - lift))
+    }
+
+    /** Arcing toss with one impact and two decreasing rebounds. The item never falls below its support. */
+    fun tossPose(start: ToyPose, target: ToyPose, fraction: Float, toHook: Boolean = false): ToyPose {
+        val t = fraction.coerceIn(0f, 1f)
+        if (t == 1f) return target
+        val along = if (toHook) t else (t / 0.66f).coerceAtMost(1f)
+        val ease = ramp(along)
+        // Come in from the front under the eaves. A vertical bounce would clip through the roof.
+        val forward = if (toHook) 0.050f * sin(t * PI.toFloat()) else 0f
+        val bounce = when {
+            toHook -> 0f
+            t <= 0.66f -> 0.056f * 4f * along * (1f - along)
+            t < 0.88f -> 0.018f * sin((t - 0.66f) * PI.toFloat() / 0.22f)
+            else -> 0.005f * sin((t - 0.88f) * PI.toFloat() / 0.12f)
+        }
+        fun mix(a: Float, b: Float) = a + (b - a) * ease
+        val a = start.centre
+        val b = target.centre
+        return ToyPose(Vector3(mix(a.x, b.x), mix(a.y, b.y) + bounce, mix(a.z, b.z) + forward),
+            mix(start.scale, target.scale), mix(start.pitch, target.pitch), mix(start.yaw, target.yaw))
+    }
+
+    // A deliberate pull out of the room also detaches a toy without a lateral flick.
+    private const val TOY_LIFT_DISTANCE = 0.086f
+    fun toyTouchesVault(hand: Vector3, pull: Float, level: RelayLevel): Boolean =
+        pull <= TOY_LIFT_DISTANCE && isVaultDrop(hand, level)
+
+    fun toyDestination(hand: Vector3, rooms: Map<Era, EraAnimState>, pull: Float): Era? =
+        if (pull > TOY_LIFT_DISTANCE) null else vaultDestination(hand, rooms)
+
+
+    fun mechanismAt(w: RelayWorld, day: Era, room: EraAnimState, hand: Vector3): Site? =
+        listOf(BASKET, LOAD, POT, WELL, AXLE).filter { slot ->
+            SeasonMechanisms.controls(w.level,day).any { slot in SeasonMechanisms.sites(w.level, day, it) }
+        }.firstOrNull { slot ->
+            screenDist(hand, localToStage(room, point(w, day, slot))) < .048f * room.scale
         }
 
-        if (isFree(x, z)) return Vector3(x, FLOOR_Y, z)
-        var bestX = x
-        var bestZ = z
-        var bestD2 = Float.MAX_VALUE
-        var gx = FLOOR_MIN_X
-        while (gx <= FLOOR_MAX_X + 1e-6f) {
-            var gz = FLOOR_MIN_Z
-            while (gz <= FLOOR_MAX_Z + 1e-6f) {
-                if (isFree(gx, gz)) {
-                    val d2 = (gx - x) * (gx - x) + (gz - z) * (gz - z)
-                    if (d2 < bestD2) {
-                        bestD2 = d2
-                        bestX = gx
-                        bestZ = gz
-                    }
-                }
-                gz += GRID_STEP
+    fun lane(level: RelayLevel) = if (level == GEAR) FRONT_LANE else LANE
+    fun entry(level: RelayLevel, day: Era) =
+        if (level == GEAR) 1.057f*UNIT+day.ordinal*LIFT_TRAVEL else FLOOR_Y
+    fun exit(level: RelayLevel, day: Era) = entry(level,day.next ?: PAST)
+
+    fun rack(x:Float,y:Float) = pt((x-1f)*.917f,4.134f-y*.706f,.265f+y*.167f)
+    fun rack(point: Point) = rack(when (point.x) { -1 -> -.612f; 3 -> 2.612f; else -> point.x.toFloat() },
+        when (point.y) { -1 -> -.51f; 3 -> 2.51f; else -> point.y.toFloat() })
+
+    fun switchPoint(day:Era,id:Piece,level:RelayLevel):Vector3 = when (id) {
+        Piece.TROUGH -> if (level==HUB) pt(-.725f,4.08f,.159f) else pt(0f,4.05f,-.041f)
+        Piece.BOARD -> pt(0f,.902f,1.26f)
+        Piece.WHEEL -> pt(-1.034f,3.716f,.627f)
+        Piece.BRAKE -> pt(.782f,3.074f,.792f)
+        else -> error("No handle for $day $id")
+    }
+
+    fun shutterTravel(w:RelayWorld, day:Era):Float = when {
+        w[day].fruit.site != BASKET -> 0f
+        day != PAST && w.grown -> .228f
+        else -> 1.135f
+    }
+    fun counterStroke(w:RelayWorld):Float {
+        val r = w[PRESENT]
+        if (r.jug.site != LOAD || !r.jug.wet) return 0f
+        if (!w.loaded(r) || w.finale && w.grown) return .08f
+        if (w.robotEra == FUTURE || w.won) return 1f
+        if (w.robotEra == PAST) return .18f
+        val f = if (w.finale) ramp(between(w.robotWalkMs,Clockhouse.BOARD_LIFT_MS,Clockhouse.LIFT_TOP_MS))
+            else CabinPath.progress(w,PRESENT)
+        return .18f+.82f*f
+    }
+    fun millAngle(w: RelayWorld, day: Era):Float =
+        if (w.finale) counterStroke(w)*297f
+        else (CabinPath.lift(w,day)-entry(GEAR,day))*304f/LIFT_TRAVEL
+
+    // All plumbing and water drops use the same points. The last segment is a free fall
+    // directly below the spout, leaving a visible gap above the catch tray.
+    val dripTray = pt(-.928f,2.448f,.389f)
+    val meltPipe = listOf(pt(1.173f,3.193f,.270f),pt(-.752f,3.006f,.185f),
+        pt(-.928f,2.965f,.389f),pt(-.928f,2.745f,.389f))
+    fun meltDrop(t:Float):Vector3 {
+        val f = t.coerceIn(0f,1f)
+        return when {
+            f<.56f -> lerp(meltPipe[0],meltPipe[1],f/.56f)
+            f<.68f -> lerp(meltPipe[1],meltPipe[2],(f-.56f)/.12f)
+            f<.80f -> lerp(meltPipe[2],meltPipe[3],(f-.68f)/.12f)
+            else -> {
+                val fall = (f-.80f)/.20f
+                lerp(meltPipe.last(),dripTray,fall*fall)
             }
-            gx += GRID_STEP
         }
-        return Vector3(bestX, FLOOR_Y, bestZ)
+    }
+    fun loadPoint(w: RelayWorld) = pt(1.202f,3.325f-.609f*counterStroke(w),.450f)
+    const val FOLD_ANGLE = -63.7f
+    const val FLOAT_BASE = .845f
+    const val FLOAT_TRAVEL = .69f
+    val boardGrip = pt(-.627f,.086f,.721f)
+    val brakeGrip = pt(.191f,-.163f,.041f)
+    fun boardPoint(w:RelayWorld,d:Era):Vector3 {
+        val angle = if (w[d].folded) FOLD_ANGLE * PI.toFloat()/180f else 0f
+        val height = FLOAT_BASE + if (w[d].water) FLOAT_TRAVEL else 0f
+        return Vector3(boardGrip.x,height*UNIT+boardGrip.y*cos(angle)-boardGrip.z*sin(angle),
+            .642f*UNIT+boardGrip.y*sin(angle)+boardGrip.z*cos(angle))
+    }
+
+    /** Visual centres from the authored scene. Only the board has a hinged, moving input. */
+    fun point(w:RelayWorld,day:Era,site:Site):Vector3 {
+        val final = w.finale
+        return when(site) {
+            POT -> pt(-1.233f,2.913f,.072f)
+            DISH -> pt(-.680f,2.530f,.065f)
+            TREE -> when {
+                final -> pt(-1.278f,1.376f,2.115f)
+                w.level == ORCHARD -> pt(-.864f,3.696f,.684f)
+                else -> pt(-.818f,3.288f,.445f)
+            }
+            BASKET -> pt(.984f,4.039f-shutterTravel(w,day),1.018f)
+            SHELF -> when {
+                final && day==FUTURE -> pt(1.520f,.827f,2.0f)
+                w.level==SNOW -> pt(-.512f,2.369f,.119f)
+                else -> pt(1.382f,2.822f,-.337f)
+            }
+            DRAIN -> if (final) stageToLocal(ClockhousePath.room(day),ClockhousePath.drain)
+                else pt(0f,.808f,1.820f)
+            STAND -> when {
+                final && day==FUTURE -> pt(.695f,.908f,1.834f)
+                w.level==GEAR || final -> pt(-1.183f,2.650f,.082f)
+                else -> pt(1.084f,2.497f,-.015f)
+            }
+            LOAD -> loadPoint(w)
+            DRIP -> dripTray
+            WELL -> if (final) stageToLocal(ClockhousePath.room(day),ClockhousePath.well)
+                else pt(.564f,1.405f,1.733f)
+            RACK -> when {
+                final && day==FUTURE -> pt(-.367f,.967f,1.851f)
+                final -> pt(1.088f,2.332f,1.106f)
+                else -> pt(1.088f,4.434f,.861f)
+            }
+            FIRE -> pt(1.173f,3.621f,.270f)
+            AXLE -> pt(-.349f,3.716f,.64f)
+            else -> {
+                require(site.socket in 0..8)
+                rack((site.socket%3).toFloat(),(site.socket/3).toFloat())
+            }
+        }
+    }
+
+    fun origin(w:RelayWorld,day:Era,id:Piece):Vector3 = when {
+        id==Piece.BOARD -> boardPoint(w,day)
+        id.switch -> switchPoint(day,id,w.level)
+        else -> point(w,day,w.item(id,day).site)
+    }
+    fun snapRadius(id:Piece,site:Site) = when {
+        id.mirror -> .042f
+        id==Piece.SEED -> .040f
+        site==WELL || site==DRAIN -> .058f
+        site==DRIP -> .041f
+        else -> .056f
+    }
+    fun hitSize(id:Piece):Vector3 = when (id) {
+        Piece.TROUGH -> Vector3(.181f,.041f,.054f)
+        Piece.JUG -> Vector3(.091f,.067f,.065f)
+        Piece.BRASS,Piece.GLASS -> Vector3(.054f,.052f,.040f)
+        Piece.WHEEL -> Vector3(.076f,.092f,.058f)
+        Piece.COG -> Vector3(.061f,.062f,.049f)
+        Piece.SEED -> Vector3(.045f,.057f,.044f)
+        Piece.BOARD -> Vector3(.071f,.040f,.043f)
+        else -> Vector3(.052f,.056f,.053f)
     }
 }

@@ -12,12 +12,18 @@ android {
         applicationId = "com.spaceapp.triwindowchronos"
         minSdk = 35
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0-preview.1"
+        versionCode = 7
+        versionName = "1.0-rc.1"
         ndk { abiFilters.add("arm64-v8a") }
     }
 
     buildTypes {
+        // Keep the ID and signing key from the December 16 field build so upgrades retain its saves.
+        create("playtest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".playtest1216"
+            matchingFallbacks += "debug"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

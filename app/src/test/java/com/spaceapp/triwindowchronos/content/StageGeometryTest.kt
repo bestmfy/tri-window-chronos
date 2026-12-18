@@ -1,149 +1,110 @@
 package com.spaceapp.triwindowchronos.content
 
 import com.pico.spatial.core.math.Vector3
-import com.spaceapp.triwindowchronos.Era
-import com.spaceapp.triwindowchronos.RelayLevel
-import com.spaceapp.triwindowchronos.RelayPropId
-import com.spaceapp.triwindowchronos.RelaySlot
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.spaceapp.triwindowchronos.*
+import com.spaceapp.triwindowchronos.Era.*
+import com.spaceapp.triwindowchronos.RelayLevel.*
+import com.spaceapp.triwindowchronos.Site.*
 import kotlin.math.abs
-import kotlin.math.sqrt
+import org.junit.Assert.*
+import org.junit.Test
 
-/** Geometry invariants for the v2 relay stage (see StageGeometry.kt). */
+internal val zooms = listOf(1f,1.13f,1.26f,1.4f,1.52f)
+internal fun layout(l:RelayLevel, focus:Era, zoom:Float) =
+    Era.entries.associateWith { StageGeometry.computeTargetAnim(it,focus,zoom,l) }
+
 class StageGeometryTest {
-    private fun dist2D(a: Vector3, b: Vector3): Float {
-        val dx = a.x - b.x
-        val dz = a.z - b.z
-        return sqrt(dx * dx + dz * dz)
-    }
+    private val g = StageGeometry
 
-    @Test
-    fun stageLocalRoundTripIsIdentityForEveryEraAndFocusScale() {
-        for (active in Era.entries) {
-            for (scale in listOf(1.0f, 1.55f, 1.9f)) {
-                val anim = StageGeometry.computeTargetAnim(Era.PRESENT, active, scale)
-                for (p in listOf(Vector3(0f, 0f, 0f), Vector3(0.1f, 0.05f, -0.04f), Vector3(-0.09f, 0.02f, 0.07f))) {
-                    val back = StageGeometry.stageToLocal(anim, StageGeometry.localToStage(anim, p))
-                    assertEquals(p.x, back.x, 1e-4f)
-                    assertEquals(p.y, back.y, 1e-4f)
-                    assertEquals(p.z, back.z, 1e-4f)
+    @Test fun localCoordinatesAreInvertibleAcrossFocusShelfAndRoof() {
+        for (level in RelayLevel.entries) for (day in Era.entries) for (focus in Era.entries) for (zoom in zooms) {
+            val a = g.computeTargetAnim(day,focus,zoom,level)
+            for (yaw in listOf(a.yaw,-37f,90f)) {
+                val pose = a.copy(yaw=yaw)
+                for (p in listOf(g.pt(0f,0f,0f),g.pt(1.94f,4.31f,.73f),g.pt(-.61f,.9f,-.84f))) {
+                    assertTrue(g.dist(p,g.stageToLocal(pose,g.localToStage(pose,p))) < .000001f)
                 }
             }
         }
     }
 
-    @Test
-    fun cabinsNeverOverlapAndFocusedOneHasFocusScale() {
-        for (active in Era.entries) {
-            for (scale in listOf(1.0f, 1.55f, 1.9f)) {
-                val anims = Era.entries.map { StageGeometry.computeTargetAnim(it, active, scale) }
-                for (i in anims.indices) for (j in i + 1 until anims.size) {
-                    assertTrue(abs(anims[i].x - anims[j].x) >= 0.165f * (anims[i].scale + anims[j].scale) - 1e-4f)
+    @Test fun changingFocusKeepsRoofsApartAndTheVaultOffThePath() {
+        for (l in RelayLevel.mainRooms) for (focus in Era.entries) for (zoom in zooms) {
+            val map = layout(l,focus,zoom)
+            assertEquals(zoom,map.getValue(focus).scale,.00001f)
+            val e = g.computeStageEnvelope(zoom,l)
+            for (d in Era.entries) {
+                val a = map.getValue(d)
+                val edge = 2.083f*g.UNIT*a.scale
+                assertTrue(abs(a.x)+edge<e.halfX)
+                d.next?.let { n ->
+                    val b = map.getValue(n)
+                    assertTrue(a.x+edge+.019f < b.x-2.083f*g.UNIT*b.scale)
                 }
-                val focused = anims[active.ordinal]
-                assertEquals(scale, focused.scale, 1e-4f)
-                assertEquals(0f, focused.yaw, 1e-4f)
+                for (p in listOf(CabinPath.lip(l,d,a,true),CabinPath.lip(l,d,a,false))) {
+                    assertFalse(g.isVaultDrop(p,l))
+                    assertTrue(p.y>g.vaultItemPos(l).y+.05f)
+                }
             }
         }
     }
 
-    @Test
-    fun vaultDropZoneNeverOverlapsTheFocusedCabinFloor() {
-        for (scale in listOf(1.0f, 1.55f, 1.9f)) {
-            val anim = StageGeometry.computeTargetAnim(Era.PRESENT, Era.PRESENT, scale)
-            for (x in listOf(-0.118f, 0f, 0.118f)) for (z in listOf(-0.058f, 0.07f)) {
-                val stage = StageGeometry.localToStage(anim, Vector3(x, StageGeometry.FLOOR_Y, z))
-                assertFalse("floor point ($x,$z) at scale $scale is in the vault zone", StageGeometry.isVaultDrop(stage))
+    @Test fun measuredFitIsUniformRespectsRequestedScaleAndDoesNotRatchet() {
+        val e = StageEnvelope(.55f,.31f,.25f)
+        fun scale(s:Float) = g.fitScale(1.4f,s,e,Vector3(-.61f*s,-.33f*s,-.14f*s),Vector3(.44f*s,.35f*s,.29f*s))
+        val expected = 1.4f*.25f/.29f
+        assertEquals(expected,scale(.8f),.00001f)
+        assertEquals(expected,scale(scale(1.2f)),.00001f)
+        assertEquals(1f,g.fitScale(1f,.82f,e,Vector3(-.1f),Vector3(.1f)),.00001f)
+        assertEquals(1f,g.fitScale(1f,.82f,e,Vector3(0f),Vector3(0f)),.00001f)
+        assertTrue(g.clearForHud(HUB,1f)<g.clearForHud(LIGHT,1f))
+    }
+
+    @Test fun pinchAndFlickAreDifferentFromAnAcceptedSnap() {
+        assertTrue(g.quickRelease(.006f,600,false))
+        assertTrue(g.quickRelease(.0135f,200,false))
+        assertFalse(g.quickRelease(.0135f,200,true))
+        assertFalse(g.quickRelease(.015f,210,false))
+        assertFalse(g.quickRelease(.009f,550,false))
+        assertTrue(g.canFlick(Piece.WHEEL,.08f))
+        assertFalse(g.canFlick(Piece.WHEEL,.14f))
+        assertFalse(g.canFlick(Piece.APPLE,.02f))
+        assertFalse(g.canFlick(null,.026f))
+    }
+
+    @Test fun galleryDragRespectsRayDepthRejectsNeighbouringCellsAndSupportsAllScales() {
+        for (l in RelayLevel.mainRooms) {
+            val tray = g.galleryTray(l)
+            val slot = g.gallerySlot(l)
+            assertFalse(g.fitsGallerySlot(tray,slot))
+            for (scale in listOf(.35f,.86f,1.23f)) {
+                val delta = Vector3((slot.x-tray.x)*scale/1.4f,(slot.y-tray.y)*scale/1.4f,0f)
+                val p = g.dragMiniature(tray,delta,scale)
+                assertTrue(g.fitsGallerySlot(p,slot))
+                assertEquals(tray.z,p.z,.001f)
+                for (other in RelayLevel.mainRooms-l) assertFalse(g.fitsGallerySlot(p,g.gallerySlot(other)))
             }
         }
-        assertTrue(StageGeometry.isVaultDrop(StageGeometry.VAULT_ITEM_POS))
-        assertTrue(StageGeometry.isVaultDrop(StageGeometry.VAULT_POS))
-        assertFalse(StageGeometry.isVaultDrop(Vector3(0.33f, -0.22f, 0.24f)))
-        assertFalse(StageGeometry.isVaultDrop(Vector3(0f, -0.1f, 0.24f)))
+        assertEquals(g.gallerySlot(ORCHARD).x,g.gallerySlot(LIGHT).x,.0001f)
+        assertEquals(g.gallerySlot(SNOW).x,g.gallerySlot(GEAR).x,.0001f)
+        assertTrue(g.gallerySlot(ORCHARD).y<g.gallerySlot(LIGHT).y)
+        assertTrue(g.gallerySlot(SNOW).y<g.gallerySlot(GEAR).y)
     }
 
-    @Test
-    fun theGoldFruitAndThePressurePlateHaveDistinctTargets() {
-        val plate = StageGeometry.slotPosition(RelaySlot.PLATE, RelayLevel.TREE)!!
-        assertTrue(StageGeometry.dist2D(plate, StageGeometry.FRUIT_ON_TREE) > StageGeometry.SNAP_RADIUS)
-        assertTrue(StageGeometry.FRUIT_ON_TREE.z > StageGeometry.POT_POS.z)
-        for (level in listOf(RelayLevel.KETTLE, RelayLevel.HUB)) {
-            val kettle = StageGeometry.defaultRestPos(level, RelayPropId.KETTLE)
-            assertTrue(StageGeometry.dist2D(kettle, StageGeometry.platePosition(level)) > 0.08f)
+    @Test fun branchCatchesTheRisingDoorUntilTheSaplingIsGone() {
+        val w = machine.start(ORCHARD).act(FUTURE,Piece.APPLE,VAULT).act(PAST,Piece.APPLE,BASKET,true)
+        val clear = machine.start(ORCHARD).act(FUTURE,Piece.APPLE,VAULT).act(PAST,Piece.SEED,DISH)
+            .act(PAST,Piece.APPLE,BASKET,true)
+        for (day in listOf(PRESENT,FUTURE)) {
+            assertTrue(g.shutterTravel(w,day) in .01f.. .28f)
+            assertTrue(g.shutterTravel(clear,day)>1f)
+            assertTrue(g.point(clear,day,BASKET).y<g.point(w,day,BASKET).y)
         }
     }
 
-    @Test
-    fun quickTapThresholds() {
-        assertTrue(StageGeometry.isQuickTap(0.010f, 10_000L))
-        assertTrue(StageGeometry.isQuickTap(0.020f, 300L))
-        assertFalse(StageGeometry.isQuickTap(0.020f, 450L))
-        assertFalse(StageGeometry.isQuickTap(0.05f, 50L))
+    @Test fun aJammedWinchTakesStrainButDoesNotMoveThroughTheBranch() {
+        val wet = machine.start(HUB).act(PAST,Piece.TROUGH).act(PRESENT,Piece.JUG,LOAD)
+        assertTrue(g.counterStroke(wet) in .015f.. .1f)
+        assertTrue(g.loadPoint(wet).y < g.loadPoint(machine.start(HUB)).y)
     }
-
-    @Test
-    fun settleFreeDropStaysOnFloorAndOffFurnitureChasmAndOtherProps() {
-        val obstacles = listOf(StageObstacle(-0.104f, 0.044f, 0.030f), StageObstacle(0.096f, 0.054f, 0.026f))
-        for (prop in RelayPropId.entries) {
-            val out = StageGeometry.settleFreeDrop(prop, Vector3(0.9f, 0.0f, -0.9f), obstacles, avoidChasm = true, others = emptyList())
-            assertTrue(out.x in StageGeometry.FLOOR_MIN_X - 1e-4f..StageGeometry.FLOOR_MAX_X + 1e-4f)
-            assertTrue(out.z in StageGeometry.FLOOR_MIN_Z - 1e-4f..StageGeometry.FLOOR_MAX_Z + 1e-4f)
-            assertEquals(StageGeometry.FLOOR_Y, out.y, 1e-5f)
-            for (o in obstacles) assertTrue(dist2D(out, Vector3(o.x, 0f, o.z)) >= o.r + StageGeometry.PROP_RADIUS - 1e-3f)
-            if (prop != RelayPropId.PLANK) {
-                assertFalse(out.x > StageGeometry.CHASM_MIN_X - StageGeometry.PROP_RADIUS && out.x < StageGeometry.CHASM_MAX_X + StageGeometry.PROP_RADIUS)
-            }
-        }
-        val first = StageGeometry.settleFreeDrop(RelayPropId.KETTLE, Vector3(0.0f, 0f, 0.03f), obstacles, avoidChasm = false, others = emptyList())
-        val second = StageGeometry.settleFreeDrop(RelayPropId.KETTLE, Vector3(0.0f, 0f, 0.03f), obstacles, avoidChasm = false, others = listOf(first))
-        assertTrue(dist2D(first, second) >= StageGeometry.PROP_SPACING - 1e-3f)
-    }
-
-    @Test
-    fun nearestSlotSnapsToTargetsAndNullFarAway() {
-        val slots = listOf(RelaySlot.POT to StageGeometry.POT_POS, RelaySlot.PLATE to StageGeometry.PLATE_POS)
-        assertEquals(RelaySlot.POT, StageGeometry.nearestSlot(slots, StageGeometry.POT_POS))
-        assertEquals(RelaySlot.PLATE, StageGeometry.nearestSlot(slots, StageGeometry.PLATE_POS))
-        assertNull(StageGeometry.nearestSlot(slots, Vector3(-0.1f, 0f, 0.06f)))
-    }
-
-    @Test
-    fun furnitureAndRestingSpotsStayOnTheLedgesNotOverTheChasm() {
-        val inChasmBand = { v: Vector3 -> v.x > StageGeometry.CHASM_MIN_X && v.x < StageGeometry.CHASM_MAX_X }
-        // Furniture of the house: pot and weight plate on the right ledge, fireplace and hearth on the left
-        assertFalse(inChasmBand(StageGeometry.POT_POS))
-        assertFalse(inChasmBand(StageGeometry.PLATE_POS))
-        assertFalse(inChasmBand(StageGeometry.FIREPLACE_POS))
-        assertFalse(inChasmBand(StageGeometry.HEARTH_GRATE_POS))
-        assertTrue(StageGeometry.dist2D(StageGeometry.POT_POS, StageGeometry.PLATE_POS) >= 0.024f + 0.030f)
-        // Every prop's default floor spot is on a ledge, never over the chasm
-        for (level in com.spaceapp.triwindowchronos.RelayLevel.entries) {
-            for (prop in RelayPropId.entries) {
-                val pos = StageGeometry.defaultRestPos(level, prop)
-                assertFalse("$level $prop rest position lies over the chasm: $pos", inChasmBand(pos))
-                assertTrue(StageGeometry.dist2D(pos, StageGeometry.ROBOT_START) >= 0.036f)
-            }
-        }
-        // The pot rests on a ledge in every level where it exists, and so do its sprout and tree
-        val potLocal = StageGeometry.slotPosition(RelaySlot.POT)!!
-        assertFalse(inChasmBand(potLocal))
-        val treePos = StageGeometry.computeLocalPosition(
-            com.spaceapp.triwindowchronos.RelayLevel.BRIDGE,
-            RelayPropId.PLANT,
-            com.spaceapp.triwindowchronos.RelayPlacement(RelaySlot.POT, com.spaceapp.triwindowchronos.RelayState.TREE),
-            null,
-        )
-        assertFalse(inChasmBand(treePos))
-        assertEquals(StageGeometry.FRUIT_ON_TREE, StageGeometry.computeLocalPosition(
-            com.spaceapp.triwindowchronos.RelayLevel.BRIDGE,
-            RelayPropId.FRUIT,
-            com.spaceapp.triwindowchronos.RelayPlacement(RelaySlot.ON_TREE, com.spaceapp.triwindowchronos.RelayState.GREEN),
-            null,
-        ))
-    }
-
 }

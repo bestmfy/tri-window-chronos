@@ -1,0 +1,169 @@
+{
+  "horse": [
+    {"kind":"pipe","at":[0,0,-0.099],"size":[0.024],"mat":"wine","points":[[-0.338,-0.505,0],[-0.245,-0.556,0],[-0.124,-0.595,0],[0,-0.608,0],[0.124,-0.595,0],[0.245,-0.556,0],[0.338,-0.505,0]]},
+    {"kind":"pipe","at":[0,0,0.099],"size":[0.024],"mat":"wine","points":[[-0.338,-0.505,0],[-0.245,-0.556,0],[-0.124,-0.595,0],[0,-0.608,0],[0.124,-0.595,0],[0.245,-0.556,0],[0.338,-0.505,0]]},
+    {"kind":"block","at":[-0.191,-0.566,0],"size":[0.057,0.05,0.22,0.014],"mat":"brass","rz":-0.306},
+    {"kind":"block","at":[0.191,-0.566,0],"size":[0.057,0.05,0.22,0.014],"mat":"brass","rz":0.306},
+    {"kind":"block","at":[0.158,-0.465,-0.078],"size":[0.056,0.205,0.051,0.012],"mat":"wheat","rz":0.314},
+    {"kind":"block","at":[-0.158,-0.465,-0.078],"size":[0.056,0.205,0.051,0.012],"mat":"wheat","rz":-0.314},
+    {"kind":"block","at":[0.158,-0.465,0.078],"size":[0.056,0.205,0.051,0.012],"mat":"wheat","rz":0.314},
+    {"kind":"block","at":[-0.158,-0.465,0.078],"size":[0.056,0.205,0.051,0.012],"mat":"wheat","rz":-0.314},
+    {"kind":"round","at":[0,-0.321,0],"size":[0.216,0.116,0.108],"mat":"light"},
+    {"kind":"round","at":[-0.038,-0.285,0],"size":[0.103,0.104,0.124],"mat":"roofSun"},
+    {"kind":"block","at":[-0.046,-0.198,0],"size":[0.203,0.055,0.158,0.016],"mat":"wine"},
+    {"kind":"star","at":[-0.038,-0.292,0.119],"size":[0.052,0.026,0.011],"mat":"glint"},
+    {"kind":"round","at":[0.132,-0.222,0],"size":[0.083,0.159,0.086],"rz":-0.376,"mat":"light"},
+    {"kind":"round","at":[0.204,-0.118,0],"size":[0.115,0.078,0.09],"rz":-0.256,"mat":"light"},
+    {"kind":"round","at":[0.287,-0.15,0],"size":[0.058,0.060,0.067],"mat":"endGrain"},
+    {"kind":"round","at":[0.205,-0.103,0.080],"size":[0.017,0.019,0.013],"mat":"shadow"},
+    {"kind":"round","at":[0.205,-0.103,-0.080],"size":[0.017,0.019,0.013],"mat":"shadow"},
+    {"kind":"round","at":[0.15,-0.060,-0.035],"size":[0.029,0.06,0.026],"rz":0.303,"mat":"wheat"},
+    {"kind":"round","at":[0.15,-0.060,0.035],"size":[0.029,0.06,0.026],"rz":0.303,"mat":"wheat"},
+    {"kind":"pipe","at":[0,0,0],"size":[0.04],"mat":"wood","points":[[0.133,-0.066,0],[0.083,-0.106,0],[0.054,-0.162,0],[0.03,-0.20,0]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.038],"mat":"wood","points":[[-0.166,-0.292,0],[-0.246,-0.303,0],[-0.282,-0.39,0],[-0.312,-0.42,0]]},
+    {"kind":"round","at":[0.134,-0.219,0],"size":[0.092,0.034,0.096],"rz":-0.376,"mat":"roofFir"},
+    {"kind":"taper","at":[0.168,-0.183,0],"size":[0.013,0.013,0.284],"rx":1.570796,"mat":"brass"}
+  ],
+  "top": [
+    {"kind":"taper","at":[0,0.063,0],"size":[0.054,0.014,0.126],"mat":"glint"},
+    {"kind":"taper","at":[0,0.193,0],"size":[0.252,0.054,0.192],"mat":"roofFir"},
+    {"kind":"taper","at":[0,0.217,0],"size":[0.197,0.161,0.031],"mat":"honey"},
+    {"kind":"taper","at":[0,0.303,0],"size":[0.274,0.244,0.044],"mat":"brass"},
+    {"kind":"taper","at":[0,0.346,0],"size":[0.244,0.274,0.046],"mat":"coral"},
+    {"kind":"taper","at":[0,0.398,0],"size":[0.062,0.247,0.064],"mat":"cream"},
+    {"kind":"block","at":[0.166,0.399,0],"size":[0.154,0.024,0.070,0.01],"rz":-0.312,"mat":"pine"},
+    {"kind":"block","at":[-0.166,0.399,0],"size":[0.154,0.024,0.070,0.01],"rz":0.312,"mat":"wine"},
+    {"kind":"round","at":[0.057,0.335,0.259],"size":[0.022,0.021,0.019],"mat":"glint"},
+    {"kind":"round","at":[0.004,0.335,0.264],"size":[0.022,0.021,0.019],"mat":"glint"},
+    {"kind":"taper","at":[0,0.489,0],"size":[0.04,0.04,0.142],"mat":"oak"},
+    {"kind":"taper","at":[0,0.573,0],"size":[0.073,0.068,0.048],"mat":"honey"}
+  ],
+  "prism": [
+    {"kind":"block","at":[0,0.044,0],"size":[0.628,0.088,0.365,0.023],"mat":"heart"},
+    {"kind":"block","at":[0,0.095,0],"size":[0.613,0.028,0.354,0.012],"mat":"brass"},
+    {"kind":"gable","at":[0,0.104,-0.146],"size":[0.568,0.456,0.292],"mat":"ice"},
+    {"kind":"gable","at":[0,0.132,0.122],"size":[0.382,0.313,0.030],"mat":"glassIce"},
+    {"kind":"block","at":[0.142,0.334,0.145],"size":[0.023,0.532,0.028,0.007],"rz":0.555,"mat":"silver"},
+    {"kind":"block","at":[-0.142,0.334,0.145],"size":[0.023,0.532,0.028,0.007],"rz":-0.555,"mat":"silver"},
+    {"kind":"star","at":[-0.032,0.279,0.161],"size":[0.085,0.035,0.018],"mat":"shine"},
+    {"kind":"round","at":[0,0.560,0],"size":[0.024,0.022,0.15],"mat":"shine"}
+  ],
+  "seed": [
+    {"kind":"model","at":[0,0,0],"size":[0.599],"assetId":"sprout"},
+    {"kind":"round","at":[0,0.021,0],"size":[0.149,0.096,0.145],"mat":"soilBrown"}
+  ],
+  "apple": [
+    {"kind":"model","at":[0,0,0],"assetId":"golden-fruit","size":[0.519]}
+  ],
+  "gear": [
+    {"kind":"gear","at":[0,0,0],"size":[0.342,12,0.079,0.053],"mat":"goldLeaf"},
+    {"kind":"block","at":[0.17784,0.0,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":0.0},
+    {"kind":"block","at":[0.08892,0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":1.047198},
+    {"kind":"block","at":[-0.08892,0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":2.094395},
+    {"kind":"block","at":[-0.17784,0.0,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":3.141593},
+    {"kind":"block","at":[-0.08892,-0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":4.18879},
+    {"kind":"block","at":[0.08892,-0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":5.235988},
+    {"kind":"rim","at":[0,0,0.067],"size":[0.23119,0.016],"mat":"glint"},
+    {"kind":"taper","at":[0,0,0.051],"size":[0.09337,0.09337,0.078],"mat":"oldGold","rx":1.570796},
+    {"kind":"taper","at":[0,0,0.093],"size":[0.05096,0.05096,0.026],"mat":"inside","rx":1.570796},
+    {"kind":"taper","at":[0.186,0,0.084],"size":[0.03,0.03,0.063],"mat":"oldGold","rx":1.570796},
+    {"kind":"taper","at":[0.186,0,0.127],"size":[0.0234,0.0234,0.037],"mat":"glint","rx":1.570796},
+    {"kind":"block","at":[0.186,0,0.151],"size":[0.03,0.014,0.011,0.003],"mat":"wood","rz":0.42}
+  ],
+  "ice": [
+    {"kind":"block","at":[0,0.337,0],"size":[0.69,0.669,0.546,0.078],"mat":"glassIce"},
+    {"kind":"block","at":[-0.294,0.334,-0.229],"size":[0.024,0.571,0.02,0.018],"mat":"spray"},
+    {"kind":"block","at":[0.294,0.334,-0.229],"size":[0.024,0.571,0.02,0.018],"mat":"spray"},
+    {"kind":"block","at":[-0.294,0.334,0.239],"size":[0.024,0.571,0.02,0.018],"mat":"spray"},
+    {"kind":"block","at":[0.294,0.334,0.239],"size":[0.024,0.571,0.02,0.018],"mat":"spray"},
+    {"kind":"round","at":[0.0,0.596,0.21],"size":[0.032,0.04,0.026],"mat":"frostEdge"},
+    {"kind":"round","at":[0.24066,0.564,0.11346],"size":[0.032,0.04,0.026],"mat":"frostEdge"},
+    {"kind":"round","at":[0.26006,0.532,-0.08739],"size":[0.032,0.04,0.026],"mat":"frostEdge"},
+    {"kind":"round","at":[0.04036,0.596,-0.2079],"size":[0.032,0.04,0.026],"mat":"frostEdge"},
+    {"kind":"round","at":[-0.21645,0.564,-0.13727],"size":[0.032,0.04,0.026],"mat":"frostEdge"},
+    {"kind":"round","at":[-0.27425,0.532,0.05957],"size":[0.032,0.04,0.026],"mat":"frostEdge"},
+    {"kind":"group","at":[0,0.346,0.011],"kids":[{"kind":"gear","at":[0,0,0],"size":[0.342,12,0.079,0.053],"mat":"goldLeaf"},{"kind":"block","at":[0.17784,0.0,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":0.0},{"kind":"block","at":[0.08892,0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":1.047198},{"kind":"block","at":[-0.08892,0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":2.094395},{"kind":"block","at":[-0.17784,0.0,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":3.141593},{"kind":"block","at":[-0.08892,-0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":4.18879},{"kind":"block","at":[0.08892,-0.15401,0.038],"size":[0.24282,0.043,0.052,0.007],"mat":"goldLeaf","rz":5.235988},{"kind":"rim","at":[0,0,0.067],"size":[0.23119,0.016],"mat":"glint"},{"kind":"taper","at":[0,0,0.051],"size":[0.09337,0.09337,0.078],"mat":"oldGold","rx":1.570796},{"kind":"taper","at":[0,0,0.093],"size":[0.05096,0.05096,0.026],"mat":"inside","rx":1.570796},{"kind":"taper","at":[0.186,0,0.084],"size":[0.03,0.03,0.063],"mat":"oldGold","rx":1.570796},{"kind":"taper","at":[0.186,0,0.127],"size":[0.0234,0.0234,0.037],"mat":"glint","rx":1.570796},{"kind":"block","at":[0.186,0,0.151],"size":[0.03,0.014,0.011,0.003],"mat":"wood","rz":0.42}]}
+  ],
+  "mirror": [
+    {"kind":"taper","at":[0,0,-0.141],"size":[0.389,0.389,0.071],"mat":"deep","rx":1.570796},
+    {"kind":"rim","at":[0,0,-0.089],"size":[0.377,0.032],"mat":"brass"},
+    {"kind":"block","at":[0,-0.072,0.011],"size":[0.674,0.034,0.273,0.018],"mat":"silver"},
+    {"kind":"block","at":[0,-0.071,0.157],"size":[0.701,0.025,0.034,0.018],"mat":"spray"},
+    {"kind":"block","at":[-0.342,0,0],"size":[0.069,0.169,0.337,0.021],"mat":"goldLeaf"},
+    {"kind":"block","at":[0,0.072,0.011],"size":[0.674,0.034,0.273,0.018],"mat":"silver"},
+    {"kind":"block","at":[0,0.071,0.157],"size":[0.701,0.025,0.034,0.018],"mat":"spray"},
+    {"kind":"block","at":[0.342,0,0],"size":[0.069,0.169,0.337,0.021],"mat":"goldLeaf"},
+    {"kind":"block","at":[0,0,0.019],"size":[0.689,0.117,0.256,0.018],"mat":"teak"},
+    {"kind":"taper","at":[0,0,0.166],"size":[0.08,0.08,0.063],"mat":"oldGold","rx":1.570796},
+    {"kind":"taper","at":[0,0,0.209],"size":[0.0624,0.0624,0.037],"mat":"glint","rx":1.570796},
+    {"kind":"block","at":[0,0,0.233],"size":[0.08,0.014,0.011,0.003],"mat":"wood","rz":0.42}
+  ],
+  "cup": [
+    {"kind":"taper","at":[0,0.049,0],"size":[0.32,0.279,0.072],"mat":"oldGold"},
+    {"kind":"taper","at":[0,0.348,0],"size":[0.351,0.304,0.527],"mat":"clear","open":true},
+    {"kind":"rim","at":[0,0.604,0],"size":[0.35,0.043],"mat":"brass","rx":1.570796},
+    {"kind":"rim","at":[0,0.117,0],"size":[0.303,0.022],"mat":"glint","rx":1.570796},
+    {"kind":"pipe","at":[0,0,0],"size":[0.023],"mat":"brass","points":[[-0.22281,0.069,0.19182],[-0.24099,0.382,0.20748],[-0.2607,0.603,0.22444]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.023],"mat":"brass","points":[[0.22281,0.069,0.19182],[0.24099,0.382,0.20748],[0.2607,0.603,0.22444]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.023],"mat":"brass","points":[[0.21528,0.069,-0.20023],[0.23285,0.382,-0.21658],[0.25189,0.603,-0.23428]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.023],"mat":"brass","points":[[-0.21528,0.069,-0.20023],[-0.23285,0.382,-0.21658],[-0.25189,0.603,-0.23428]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.05],"mat":"oldGold","points":[[0.315,0.57,0],[0.504,0.572,0],[0.569,0.468,0],[0.552,0.321,0],[0.454,0.162,0],[0.306,0.154,0]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.056],"mat":"wood","points":[[0.551,0.511,0],[0.573,0.391,0],[0.524,0.247,0]]},
+    {"kind":"pipe","at":[0,0,0],"size":[0.092],"mat":"brass","points":[[-0.267,0.31,0],[-0.409,0.434,0],[-0.525,0.616,0],[-0.64,0.676,0]]},
+    {"kind":"taper","at":[-0.635,0.687,0],"size":[0.119,0.096,0.115],"mat":"oldGold","rz":1.062},
+    {"kind":"taper","at":[-0.683,0.715,0],"size":[0.084,0.084,0.011],"mat":"inside","rz":1.062},
+    {"kind":"block","at":[0,0.215,0.351],"size":[0.067,0.022,0.014,0.018],"mat":"brass"},
+    {"kind":"block","at":[0,0.334,0.351],"size":[0.11,0.022,0.014,0.018],"mat":"brass"},
+    {"kind":"block","at":[0,0.453,0.351],"size":[0.067,0.022,0.014,0.018],"mat":"brass"},
+    {"kind":"group","at":[0,0.081,0],"name":"fill","kids":[{"kind":"taper","at":[0,0.23,0],"size":[0.317,0.286,0.441],"mat":"drop"},{"kind":"taper","at":[0,0.449,0],"size":[0.317,0.316,0.033],"mat":"rain"},{"kind":"rim","at":[0,0.469,0],"size":[0.28,0.008],"mat":"shine","rx":1.570796}]}
+  ],
+  "actor": [
+    {"kind":"model","at":[0,0,0],"size":[0.831],"assetId":"clockwork-robot","name":"robot","ry":0}
+  ],
+  "blue": [
+    {"kind":"taper","at":[0,0,-0.141],"size":[0.389,0.389,0.071],"mat":"deep","rx":1.570796},
+    {"kind":"rim","at":[0,0,-0.089],"size":[0.377,0.032],"mat":"rain"},
+    {"kind":"block","at":[0,-0.072,0.011],"size":[0.674,0.034,0.273,0.018],"mat":"silver"},
+    {"kind":"block","at":[0,-0.071,0.157],"size":[0.701,0.025,0.034,0.018],"mat":"spray"},
+    {"kind":"block","at":[-0.342,0,0],"size":[0.069,0.169,0.337,0.021],"mat":"rain"},
+    {"kind":"block","at":[0,0.072,0.011],"size":[0.674,0.034,0.273,0.018],"mat":"silver"},
+    {"kind":"block","at":[0,0.071,0.157],"size":[0.701,0.025,0.034,0.018],"mat":"spray"},
+    {"kind":"block","at":[0.342,0,0],"size":[0.069,0.169,0.337,0.021],"mat":"rain"},
+    {"kind":"block","at":[0,0,0.019],"size":[0.689,0.117,0.256,0.018],"mat":"teak"},
+    {"kind":"taper","at":[0,0,0.166],"size":[0.08,0.08,0.063],"mat":"oldGold","rx":1.570796},
+    {"kind":"taper","at":[0,0,0.209],"size":[0.0624,0.0624,0.037],"mat":"glint","rx":1.570796},
+    {"kind":"block","at":[0,0,0.233],"size":[0.08,0.014,0.011,0.003],"mat":"wood","rz":0.42}
+  ],
+  "safe": [
+    {"kind":"taper","at":[0,0.021,0],"size":[1.033,1.0,0.184],"mat":"heart","segments":32},
+    {"kind":"taper","at":[0,0.135,0],"size":[1.018,0.968,0.054],"mat":"brass","segments":32},
+    {"kind":"taper","at":[0,0.194,0],"size":[0.949,0.914,0.071],"mat":"velvet","segments":32},
+    {"kind":"model","at":[0,0.181,0],"size":[1.115],"assetId":"time-vault","remove":["CrystalDome","CrownGlow","CrownRing","Pillar_0","Pillar_1","Pillar_2","Pillar_3","Finial_0","Finial_1","Finial_2","Finial_3"]},
+    {"kind":"taper","at":[-0.574,0.786,-0.236],"size":[0.039,0.039,0.928],"mat":"brass"},
+    {"kind":"round","at":[-0.574,1.244,-0.236],"size":[0.067,0.067,0.067],"mat":"violet"},
+    {"kind":"taper","at":[0.574,0.786,-0.236],"size":[0.039,0.039,0.928],"mat":"brass"},
+    {"kind":"round","at":[0.574,1.244,-0.236],"size":[0.067,0.067,0.067],"mat":"violet"},
+    {"kind":"group","at":[0,0.642,-0.406],"name":"lid","kids":[{"kind":"block","at":[0,0.01,0.409],"size":[1.114,0.094,0.929,0.111],"mat":"velvet"},{"kind":"block","at":[0,-0.04,0.409],"size":[1.098,0.057,0.912,0.049],"mat":"oldGold"},{"kind":"block","at":[0,-0.058,0.409],"size":[1.009,0.091,0.809,0.045],"mat":"purple"},{"kind":"block","at":[-0.434,-0.031,0.409],"size":[0.049,0.154,0.911,0.018],"mat":"brass"},{"kind":"block","at":[0.434,-0.031,0.409],"size":[0.049,0.154,0.911,0.018],"mat":"brass"},{"kind":"taper","at":[0,-0.118,0.424],"size":[0.267,0.267,0.021],"mat":"velvet"},{"kind":"rim","at":[0,-0.131,0.424],"size":[0.254,0.025],"mat":"glint","rx":1.570796},{"kind":"round","at":[0.0,-0.146,0.627],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[0.14354,-0.146,0.56754],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[0.203,-0.146,0.424],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[0.14354,-0.146,0.28046],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[0.0,-0.146,0.221],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[-0.14354,-0.146,0.28046],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[-0.203,-0.146,0.424],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"round","at":[-0.14354,-0.146,0.56754],"size":[0.022,0.022,0.01012],"mat":"polish"},{"kind":"block","at":[0,-0.149,0.482],"size":[0.027,0.021,0.151,0.009],"mat":"polish"},{"kind":"block","at":[0.048,-0.151,0.423],"size":[0.101,0.019,0.027,0.009],"mat":"polish"},{"kind":"round","at":[0,-0.175,0.422],"size":[0.029,0.029,0.01334],"mat":"glint"}]},
+    {"kind":"rim","at":[0,0.66,0],"size":[0.467,0.033],"mat":"violet","rx":1.570796}
+  ],
+  "link": [
+    {"kind":"group","at":[0,0,0],"kids":[{"kind":"block","at":[0,-0.071,-0.22575],"size":[0.61,0.142,0.1425,0.022],"mat":"board"},{"kind":"taper","at":[-0.17,0,-0.22575],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"taper","at":[0.17,0,-0.22575],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"block","at":[-0.061,-0.001,-0.18375],"size":[0.2928,0.006,0.009,0.002],"mat":"lightSand"},{"kind":"block","at":[0,-0.071,-0.07525],"size":[0.61,0.142,0.1425,0.022],"mat":"board"},{"kind":"taper","at":[-0.17,0,-0.07525],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"taper","at":[0.17,0,-0.07525],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"block","at":[0.01557,-0.001,-0.03325],"size":[0.2928,0.006,0.009,0.002],"mat":"lightSand"},{"kind":"block","at":[0,-0.071,0.07525],"size":[0.61,0.142,0.1425,0.022],"mat":"board"},{"kind":"taper","at":[-0.17,0,0.07525],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"taper","at":[0.17,0,0.07525],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"block","at":[0.02175,-0.001,0.11725],"size":[0.2928,0.006,0.009,0.002],"mat":"lightSand"},{"kind":"block","at":[0,-0.071,0.22575],"size":[0.61,0.142,0.1425,0.022],"mat":"board"},{"kind":"taper","at":[-0.17,0,0.22575],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"taper","at":[0.17,0,0.22575],"size":[0.03,0.03,0.009],"mat":"oldGold"},{"kind":"block","at":[-0.04816,-0.001,0.26775],"size":[0.2928,0.006,0.009,0.002],"mat":"lightSand"},{"kind":"block","at":[-0.111,-0.156,0],"size":[0.125,0.092,0.577,0.018],"mat":"heart"},{"kind":"block","at":[-0.111,-0.081,0.301],"size":[0.13,0.151,0.033,0.018],"mat":"oldGold"},{"kind":"taper","at":[-0.111,-0.084,0.324],"size":[0.037,0.037,0.063],"mat":"oldGold","rx":1.570796},{"kind":"taper","at":[-0.111,-0.084,0.367],"size":[0.02886,0.02886,0.037],"mat":"glint","rx":1.570796},{"kind":"block","at":[-0.111,-0.084,0.391],"size":[0.037,0.014,0.011,0.003],"mat":"wood","rz":0.42},{"kind":"block","at":[0.111,-0.156,0],"size":[0.125,0.092,0.577,0.018],"mat":"heart"},{"kind":"block","at":[0.111,-0.081,0.301],"size":[0.13,0.151,0.033,0.018],"mat":"oldGold"},{"kind":"taper","at":[0.111,-0.084,0.324],"size":[0.037,0.037,0.063],"mat":"oldGold","rx":1.570796},{"kind":"taper","at":[0.111,-0.084,0.367],"size":[0.02886,0.02886,0.037],"mat":"glint","rx":1.570796},{"kind":"block","at":[0.111,-0.084,0.391],"size":[0.037,0.014,0.011,0.003],"mat":"wood","rz":0.42},{"kind":"taper","at":[-0.22,0.104,-0.306],"size":[0.029,0.029,0.279],"mat":"iron"},{"kind":"round","at":[-0.22,0.241,-0.306],"size":[0.047,0.047,0.047],"mat":"glint"},{"kind":"taper","at":[0.22,0.104,-0.306],"size":[0.029,0.029,0.279],"mat":"iron"},{"kind":"round","at":[0.22,0.241,-0.306],"size":[0.047,0.047,0.047],"mat":"glint"},{"kind":"pipe","at":[0,0,0],"size":[0.015],"mat":"rope","points":[[-0.218,0.214,-0.306],[0,0.133,-0.306],[0.218,0.214,-0.306]]},{"kind":"taper","at":[-0.22,0.104,0.306],"size":[0.029,0.029,0.279],"mat":"iron"},{"kind":"round","at":[-0.22,0.241,0.306],"size":[0.047,0.047,0.047],"mat":"glint"},{"kind":"taper","at":[0.22,0.104,0.306],"size":[0.029,0.029,0.279],"mat":"iron"},{"kind":"round","at":[0.22,0.241,0.306],"size":[0.047,0.047,0.047],"mat":"glint"},{"kind":"pipe","at":[0,0,0],"size":[0.015],"mat":"rope","points":[[-0.218,0.214,0.306],[0,0.133,0.306],[0.218,0.214,0.306]]}]}
+  ],
+  "socket": [
+    {"kind":"group","at":[0,0,0],"kids":[{"kind":"taper","at":[0,0,-0.13],"size":[0.241,0.241,0.106],"mat":"oldGold","rx":1.570796},{"kind":"taper","at":[0,0,-0.076],"size":[0.207,0.207,0.071],"mat":"deep","rx":1.570796},{"kind":"rim","at":[0,0,-0.034],"size":[0.138,0.019],"mat":"goldLeaf"},{"kind":"taper","at":[0,0,-0.042],"size":[0.065,0.065,0.036],"mat":"inkblue","rx":1.570796}]}
+  ],
+  "sun": [
+    {"kind":"group","at":[0,0,0],"kids":[{"kind":"taper","at":[0,0,-0.21],"size":[0.193,0.193,0.363],"mat":"oldGold","rx":1.570796},{"kind":"rim","at":[0,0,0],"size":[0.159,0.036],"mat":"honey"},{"kind":"round","at":[0,0,0],"size":[0.146,0.146,0.146],"mat":"lemon"},{"kind":"block","at":[0.226,0.0,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":0.0},{"kind":"block","at":[0.15981,0.15981,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":0.785398},{"kind":"block","at":[0.0,0.226,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":1.570796},{"kind":"block","at":[-0.15981,0.15981,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":2.356194},{"kind":"block","at":[-0.226,0.0,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":3.141593},{"kind":"block","at":[-0.15981,-0.15981,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":3.926991},{"kind":"block","at":[-0.0,-0.226,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":4.712389},{"kind":"block","at":[0.15981,-0.15981,0],"size":[0.108,0.038,0.057,0.018],"mat":"honey","rz":5.497787}]}
+  ],
+  "target": [
+    {"kind":"group","at":[0,0,0],"kids":[{"kind":"block","at":[0,0,0],"size":[0.457,0.369,0.132,0.067],"mat":"brass"},{"kind":"block","at":[-0.124,-0.073,0.071],"size":[0.106,0.132,0.037,0.012],"mat":"inkblue"},{"kind":"block","at":[-0.124,-0.073,0.09],"size":[0.015,0.133,0.01,0.018],"mat":"silver"},{"kind":"block","at":[-0.124,0.073,0.071],"size":[0.106,0.132,0.037,0.012],"mat":"inkblue"},{"kind":"block","at":[-0.124,0.073,0.09],"size":[0.015,0.133,0.01,0.018],"mat":"silver"},{"kind":"block","at":[0,-0.073,0.071],"size":[0.106,0.132,0.037,0.012],"mat":"inkblue"},{"kind":"block","at":[0,-0.073,0.09],"size":[0.015,0.133,0.01,0.018],"mat":"silver"},{"kind":"block","at":[0,0.073,0.071],"size":[0.106,0.132,0.037,0.012],"mat":"inkblue"},{"kind":"block","at":[0,0.073,0.09],"size":[0.015,0.133,0.01,0.018],"mat":"silver"},{"kind":"block","at":[0.124,-0.073,0.071],"size":[0.106,0.132,0.037,0.012],"mat":"inkblue"},{"kind":"block","at":[0.124,-0.073,0.09],"size":[0.015,0.133,0.01,0.018],"mat":"silver"},{"kind":"block","at":[0.124,0.073,0.071],"size":[0.106,0.132,0.037,0.012],"mat":"inkblue"},{"kind":"block","at":[0.124,0.073,0.09],"size":[0.015,0.133,0.01,0.018],"mat":"silver"}]}
+  ],
+  "cradle": [
+    {"kind":"group","at":[0,0,0],"kids":[{"kind":"taper","at":[0,0.029,0],"size":[0.249,0.249,0.054],"mat":"wood"},{"kind":"taper","at":[0.273,0.149,0.0],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[0.22086,0.149,0.16047],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[0.08436,0.149,0.25964],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[-0.08436,0.149,0.25964],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[-0.22086,0.149,0.16047],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[-0.273,0.149,0.0],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[-0.22086,0.149,-0.16047],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[-0.08436,0.149,-0.25964],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[0.08436,0.149,-0.25964],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"taper","at":[0.22086,0.149,-0.16047],"size":[0.021,0.029,0.253],"mat":"brass"},{"kind":"rim","at":[0,0.057,0],"size":[0.274,0.037],"mat":"glint","rx":1.570796},{"kind":"rim","at":[0,0.281,0],"size":[0.274,0.037],"mat":"glint","rx":1.570796},{"kind":"block","at":[-0.152,0.335,0.012],"size":[0.32,0.036,0.042,0.00684],"mat":"copper","rz":0.292},{"kind":"block","at":[0.152,0.335,0.012],"size":[0.32,0.036,0.042,0.00684],"mat":"copper","rz":-0.292}]}
+  ],
+  "hatch": [
+    {"kind":"group","at":[0,0,0],"kids":[{"kind":"block","at":[-0.318,0.366,0],"size":[0.104,0.778,0.157,0.018],"mat":"heart"},{"kind":"block","at":[-0.318,0.184,0.083],"size":[0.11,0.044,0.026,0.018],"mat":"brass"},{"kind":"block","at":[0.318,0.366,0],"size":[0.104,0.778,0.157,0.018],"mat":"heart"},{"kind":"block","at":[0.318,0.184,0.083],"size":[0.11,0.044,0.026,0.018],"mat":"brass"},{"kind":"block","at":[0,0.753,0],"size":[0.787,0.111,0.161,0.018],"mat":"heart"},{"kind":"block","at":[0,0.375,-0.051],"size":[0.565,0.75,0.046,0.018],"mat":"lit"},{"kind":"block","at":[-0.2175,0.875,0.0],"size":[0.51198,0.103,0.337,0.018],"mat":"wine","rz":-2.5861},{"kind":"block","at":[0.2175,0.875,0.0],"size":[0.51198,0.103,0.337,0.018],"mat":"wine","rz":-0.55549},{"kind":"star","at":[0,0.812,0.118],"size":[0.153,0.072,0.058],"mat":"star"},{"kind":"group","at":[0.287,0,0.046],"name":"door","kids":[{"kind":"block","at":[-0.282,0.348,0],"size":[0.552,0.693,0.073,0.018],"mat":"pine"},{"kind":"block","at":[-0.283,0.469,0.047],"size":[0.283,0.286,0.034,0.018],"mat":"lit"},{"kind":"block","at":[-0.283,0.47,0.07],"size":[0.032,0.312,0.016,0.018],"mat":"brass"},{"kind":"block","at":[-0.283,0.47,0.07],"size":[0.31,0.032,0.016,0.018],"mat":"brass"},{"kind":"round","at":[-0.488,0.234,0.049],"size":[0.048,0.048,0.02208],"mat":"glint"}]}]}
+  ],
+  "heights": {"clockwork-robot":0.0772,"apple-tree":0.1216,"golden-fruit":0.031735,"time-vault":0.1028,"planter-pot":0.035,"planter-pot-wet":0.035,"sprout":0.046475,"wall-clock":0.048},
+  "paints": {"ink":{"hex":"#1F3C3B","roughness":0.68,"metalness":0.08},"muted":{"hex":"#496660","roughness":0.68,"metalness":0.08},"light":{"hex":"#FFF2D0","roughness":0.68,"metalness":0.08},"sun":{"hex":"#FFF4D9","roughness":0.68,"metalness":0.08},"brass":{"hex":"#C58B3B","roughness":0.29,"metalness":0.56},"oldGold":{"hex":"#92562A","roughness":0.29,"metalness":0.56},"glint":{"hex":"#FFDB84","roughness":0.29,"metalness":0.56},"lit":{"hex":"#FFE6A0","roughness":0.68,"metalness":0.08,"emissive":0.65},"star":{"hex":"#FFD06B","roughness":0.29,"metalness":0.56,"emissive":0.38},"roofIce":{"hex":"#255277","roughness":0.68,"metalness":0.08},"roofSun":{"hex":"#993D2A","roughness":0.68,"metalness":0.08},"roofFir":{"hex":"#155348","roughness":0.68,"metalness":0.08},"mist":{"hex":"#D4EBEC","roughness":0.68,"metalness":0.08},"cream":{"hex":"#F6D9AD","roughness":0.68,"metalness":0.08},"blush":{"hex":"#ECC39E","roughness":0.68,"metalness":0.08},"shadow":{"hex":"#241826","roughness":0.68,"metalness":0.08,"opacity":0.15},"fog":{"hex":"#EAEEE9","roughness":0.68,"metalness":0.08},"wood":{"hex":"#824538","roughness":0.68,"metalness":0.08},"oak":{"hex":"#B96236","roughness":0.68,"metalness":0.08},"cedar":{"hex":"#D0864C","roughness":0.68,"metalness":0.08},"endGrain":{"hex":"#F1B36B","roughness":0.68,"metalness":0.08},"heart":{"hex":"#5B2C25","roughness":0.68,"metalness":0.08},"wine":{"hex":"#863729","roughness":0.68,"metalness":0.08},"iron":{"hex":"#214348","roughness":0.29,"metalness":0.56},"pine":{"hex":"#1C5E57","roughness":0.68,"metalness":0.08},"fir":{"hex":"#378960","roughness":0.68,"metalness":0.08},"darkFir":{"hex":"#17483F","roughness":0.68,"metalness":0.08},"rain":{"hex":"#47C6ED","roughness":0.68,"metalness":0.08,"emissive":0.2},"clear":{"hex":"#B4E3E4","roughness":0.68,"metalness":0.08,"opacity":0.46},"drop":{"hex":"#239BC9","roughness":0.68,"metalness":0.08},"depth":{"hex":"#276B78","roughness":0.68,"metalness":0.08},"pool":{"hex":"#4BD8E0","roughness":0.68,"metalness":0.08,"opacity":0.7},"ice":{"hex":"#8CCBF2","roughness":0.68,"metalness":0.08,"opacity":0.86},"shine":{"hex":"#F6FCFB","roughness":0.68,"metalness":0.08,"emissive":0.16},"frost":{"hex":"#CCDFE9","roughness":0.94,"metalness":0.08},"glass":{"hex":"#C5F4F7","roughness":0.68,"metalness":0.08,"opacity":0.2},"seal":{"hex":"#30282A","roughness":0.68,"metalness":0.08},"inside":{"hex":"#121C24","roughness":0.68,"metalness":0.08},"furnace":{"hex":"#342325","roughness":0.68,"metalness":0.08},"terracotta":{"hex":"#BC5037","roughness":0.68,"metalness":0.08},"warmth":{"hex":"#FF913A","roughness":0.68,"metalness":0.08,"emissive":0.4},"apple":{"hex":"#FFBB21","roughness":0.68,"metalness":0.08,"emissive":0.24},"purple":{"hex":"#944ACB","roughness":0.68,"metalness":0.08},"velvet":{"hex":"#482C5B","roughness":0.68,"metalness":0.08},"violet":{"hex":"#D8A3FF","roughness":0.68,"metalness":0.08,"emissive":0.45},"ruby":{"hex":"#C83628","roughness":0.68,"metalness":0.08},"steel":{"hex":"#4C6974","roughness":0.29,"metalness":0.56},"halo":{"hex":"#EFCFAA","roughness":0.68,"metalness":0.08},"bud":{"hex":"#D2A333","roughness":0.68,"metalness":0.08},"haze":{"hex":"#FFF6DD","roughness":0.68,"metalness":0.08,"opacity":0.22},"sky":{"hex":"#DFEFF5","roughness":0.68,"metalness":0.08},"goldLeaf":{"hex":"#EEC359","roughness":0.3,"metalness":0.4},"lagoon":{"hex":"#36787B","roughness":0.64,"metalness":0.125},"board":{"hex":"#EEB267","roughness":0.64,"metalness":0.125},"boardSide":{"hex":"#873728","roughness":0.64,"metalness":0.125},"frostEdge":{"hex":"#E2F2FB","roughness":0.64,"metalness":0.125},"cold":{"hex":"#7896A6","roughness":0.64,"metalness":0.125},"river":{"hex":"#1B4649","roughness":0.64,"metalness":0.125},"enamel":{"hex":"#FBE7C3","roughness":0.64,"metalness":0.125},"redwood":{"hex":"#B04228","roughness":0.64,"metalness":0.125},"cherry":{"hex":"#AF382D","roughness":0.64,"metalness":0.125},"daylight":{"hex":"#FFF1C5","roughness":0.64,"metalness":0.125},"soilBrown":{"hex":"#6B4530","roughness":0.64,"metalness":0.125},"keeper":{"hex":"#8A59AB","roughness":0.64,"metalness":0.125},"stream":{"hex":"#5FB8D3","roughness":0.64,"metalness":0.125},"ringdry":{"hex":"#B88B4B","roughness":0.64,"metalness":0.125},"deep":{"hex":"#193C40","roughness":0.3,"metalness":0.4},"polish":{"hex":"#FFE0AF","roughness":0.64,"metalness":0.125},"immobile":{"hex":"#704C38","roughness":0.64,"metalness":0.125},"truffle":{"hex":"#482A31","roughness":0.68,"metalness":0.1},"bark":{"hex":"#6E3622","roughness":0.68,"metalness":0.1},"merlot":{"hex":"#7B2731","roughness":0.68,"metalness":0.1},"coral":{"hex":"#DC5133","roughness":0.68,"metalness":0.1},"copper":{"hex":"#B56E37","roughness":0.3,"metalness":0.4},"flame":{"hex":"#FF7A21","roughness":0.68,"metalness":0.1,"emissive":0.83},"honey":{"hex":"#FFC950","roughness":0.68,"metalness":0.1,"emissive":0.21},"lemon":{"hex":"#FFF096","roughness":0.68,"metalness":0.1,"emissive":0.5},"lime":{"hex":"#A1C34D","roughness":0.68,"metalness":0.1},"moss":{"hex":"#487438","roughness":0.68,"metalness":0.1},"leaf":{"hex":"#49894B","roughness":0.68,"metalness":0.1},"mint":{"hex":"#63BBA4","roughness":0.68,"metalness":0.1},"celadon":{"hex":"#407E78","roughness":0.68,"metalness":0.1},"inkblue":{"hex":"#143852","roughness":0.68,"metalness":0.1},"ocean":{"hex":"#214D69","roughness":0.68,"metalness":0.1},"spray":{"hex":"#9FEFFF","roughness":0.68,"metalness":0.1},"sail":{"hex":"#FFF3DB","roughness":0.68,"metalness":0.1},"pearl":{"hex":"#FFFADB","roughness":0.68,"metalness":0.1},"iceberg":{"hex":"#95D5F9","roughness":0.68,"metalness":0.1},"bay":{"hex":"#368DAB","roughness":0.68,"metalness":0.1,"opacity":0.45},"sea":{"hex":"#3286A0","roughness":0.68,"metalness":0.1},"waterline":{"hex":"#7CE3EA","roughness":0.68,"metalness":0.1,"opacity":0.77,"emissive":0.17},"teak":{"hex":"#BA6532","roughness":0.68,"metalness":0.1},"wheat":{"hex":"#EBA356","roughness":0.68,"metalness":0.1},"blackrope":{"hex":"#372528","roughness":0.68,"metalness":0.1},"rope":{"hex":"#FFDA93","roughness":0.68,"metalness":0.1},"tide":{"hex":"#0C4A65","roughness":0.68,"metalness":0.1},"plum":{"hex":"#633E71","roughness":0.68,"metalness":0.1},"laser":{"hex":"#FFF484","roughness":0.68,"metalness":0.1,"emissive":1.23},"core":{"hex":"#FFFFFF","roughness":0.68,"metalness":0.1,"emissive":1},"shimmer":{"hex":"#FFF5AC","roughness":0.68,"metalness":0.1,"opacity":0.19,"emissive":0.7},"lens":{"hex":"#91DDE4","roughness":0.3,"metalness":0.4,"opacity":0.65},"silver":{"hex":"#AFC4C8","roughness":0.3,"metalness":0.4},"agate":{"hex":"#1D5961","roughness":0.68,"metalness":0.1},"chime":{"hex":"#FFB43C","roughness":0.68,"metalness":0.1},"coldBlue":{"hex":"#5391AF","roughness":0.68,"metalness":0.1},"larch":{"hex":"#73AD79","roughness":0.68,"metalness":0.1},"glassIce":{"hex":"#9DE0F9","roughness":0.68,"metalness":0.1,"opacity":0.38},"rubyLight":{"hex":"#FF8767","roughness":0.68,"metalness":0.1},"haloGold":{"hex":"#FFD35B","roughness":0.68,"metalness":0.1,"opacity":0.27,"emissive":0.8},"glowSun":{"hex":"#FFFFDB","roughness":0.68,"metalness":0.1,"emissive":0.76},"lightSand":{"hex":"#EBB677","roughness":0.68,"metalness":0.1}}
+}

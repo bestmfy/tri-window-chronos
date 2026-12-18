@@ -1,211 +1,217 @@
 package com.spaceapp.triwindowchronos
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
+import com.spaceapp.triwindowchronos.Era.*
+import com.spaceapp.triwindowchronos.Piece.*
+import com.spaceapp.triwindowchronos.RelayLevel.*
+import com.spaceapp.triwindowchronos.Site.*
+import org.junit.Assert.*
 import org.junit.Test
 
-/** Rule checks for the v2 relay engine (see DESIGN_MECHANICS.md; reference model: tools/rules_model.py). */
 class RelayEngineTest {
-    private val engine = RelayEngine()
-
-    private fun RelayWorld.run(command: RelayCommand): RelayWorld {
-        val result = engine.execute(this, command)
-        assertTrue("command was refused: $command -> ${result.message}", result.accepted)
-        return result.world
+    private fun RelayWorld.block(d: Era, id: Piece, to: Site, boxed: Boolean = false) {
+        val response = machine.execute(this,RelayCommand(d,id,to,boxed))
+        assertFalse(response.accepted)
+        assertSame(this,response.world)
     }
 
-    /** Follows the hint chain (and lets the robot walk / ice melt) until the robot is out. */
-    private fun solveWithHints(level: RelayLevel): Pair<Int, List<String>> {
-        var world = engine.start(level)
-        val commands = mutableListOf<String>()
-        var guard = 0
-        while (!world.won && guard++ < 400) {
-            val hint = engine.hint(world)
-            if (hint?.command != null) {
-                val result = engine.execute(world, hint.command)
-                assertTrue("hint was refused on $level: ${hint.label} -> ${result.message}", result.accepted)
-                world = result.world
-                commands += hint.label
-            } else {
-                world = engine.advance(world, hint?.era ?: world.robotEra, 200L)
+    @Test fun allChaptersStartYesterdayAndEachGateMakesOneAndOnlyOneCrossing() {
+        val lengths = mapOf(ORCHARD to 3, SNOW to 6, GEAR to 8, LIGHT to 8, HUB to 15)
+        for (level in RelayLevel.entries) {
+            val start = machine.start(level)
+            assertFalse(start.clearPath)
+            assertSame(start,machine.advance(start,5_000))
+            val days = mutableListOf<Era>()
+            val steps = start.finish { w ->
+                w.assertSoundBoard()
+                if (w.clearPath) {
+                    days += w.robotEra
+                    val duration = Clockhouse.walkMs(level,w.robotEra)
+                    assertSame(w,machine.advance(w,0))
+                    assertSame(w,machine.advance(w,-10))
+                    val walking = machine.advance(w,duration-1)
+                    assertEquals(w.robotEra,walking.robotEra)
+                    assertTrue(walking.onMove)
+                    assertFalse(walking.won)
+                    assertNull(machine.hint(walking))
+                    for (cmd in SeasonMechanisms.commands(walking)) {
+                        assertSame(walking,machine.execute(walking,cmd).world)
+                    }
+                    assertEquals(w.cross(),machine.advance(walking,1))
+                    assertEquals(w.cross(),machine.advance(walking,Long.MAX_VALUE))
+                }
+                if (w.won) {
+                    assertEquals(FUTURE,w.robotEra)
+                    assertEquals(SoundCue.VICTORY,w.lastSound?.cue)
+                    assertSame(w,machine.advance(w,1))
+                    for (cmd in SeasonMechanisms.commands(w)) assertSame(w,machine.execute(w,cmd).world)
+                }
             }
-        }
-        assertTrue("$level was not solved by its hint chain", world.won)
-        return commands.size to commands
-    }
-
-    @Test
-    fun hintChainSolvesEveryLevelWithTheDesignedStepCount() {
-        val expected = mapOf(
-            RelayLevel.BRIDGE to 2,
-            RelayLevel.KETTLE to 3,
-            RelayLevel.TREE to 3,
-            RelayLevel.KEY to 4, // the ice melts by itself while the robot walks
-            RelayLevel.HUB to 6,
-        )
-        for ((level, steps) in expected) {
-            val (count, labels) = solveWithHints(level)
-            assertEquals("$level hint chain length (${labels.joinToString(" | ")})", steps, count)
+            assertEquals(Era.entries,days)
+            assertEquals(lengths.getValue(level),steps.size)
         }
     }
 
-    @Test
-    fun robotStandsInTheEarliestDayItHasNotPassedAndWalksOutLast() {
-        var world = engine.start(RelayLevel.BRIDGE)
-        assertEquals(Era.PAST, world.robotEra)
-        // The chasm is part of the house: it blocks the robot in yesterday too until the plank is laid there
-        world = engine.advance(world, Era.PAST, 2_600L)
-        assertEquals(Era.PAST, world.robotEra)
-        assertEquals(0L, world.robotWalkMs)
-        world = world.run(RelayCommand.MoveProp(Era.PAST, RelayPropId.PLANK, RelaySlot.CHASM))
-        // The bridge laid yesterday carries over: every day has the plank across its chasm
-        assertEquals(RelaySlot.CHASM, world.placement(RelayPropId.PLANK, Era.PRESENT).location)
-        assertEquals(RelaySlot.CHASM, world.placement(RelayPropId.PLANK, Era.FUTURE).location)
-        world = engine.advance(world, Era.PAST, 2_600L)
-        assertEquals(Era.PRESENT, world.robotEra) // yesterday's door is open now: the robot is in today's room
-        assertFalse(world.won)
-        world = engine.advance(world, Era.PRESENT, 2_600L)
-        assertEquals(Era.FUTURE, world.robotEra)
-        // Tomorrow's doorway still has the tree until the sapling is moved out of its pot
-        world = engine.advance(world, Era.FUTURE, 5_000L)
-        assertFalse(world.won)
-        world = world.run(RelayCommand.MoveProp(Era.PRESENT, RelayPropId.PLANT, RelaySlot.FLOOR))
-        world = engine.advance(world, Era.FUTURE, 2_600L)
-        assertTrue(world.won)
+    @Test fun yesterdayCanEraseTheFruitButNeverEraseWhatIsInTheVault() {
+        val start = machine.start(ORCHARD)
+        assertEquals(TREE,start[FUTURE].fruit.site)
+        start.block(PAST,SEED,VAULT)
+        val bare = start.act(PAST,SEED,DISH)
+        assertTrue(bare.rooms.none { it.fruit.exists })
+        bare.block(FUTURE,APPLE,VAULT)
+        val again = bare.act(PAST,SEED,POT)
+        assertEquals(start.rooms,again.rooms)
+        val saved = again.act(FUTURE,APPLE,VAULT).act(PAST,SEED,DISH)
+        assertEquals(RelayVaulted(APPLE,Item(TREE),FUTURE),saved.vault)
+        assertTrue(saved.rooms.none { it.fruit.exists })
+        val route = saved.act(PAST,APPLE,BASKET,true)
+        assertTrue(Era.entries.all(route::isDayOpen))
+        assertTrue(route.cross().cross().cross().won)
+        // Undoing the cause after removing the paradoxical fruit from protection destroys it.
+        val early = start.act(FUTURE,APPLE,VAULT).act(PAST,APPLE,BASKET,true)
+        assertTrue(early.isDayOpen(PAST))
+        assertFalse(early.isDayOpen(PRESENT))
+        assertTrue(early.act(PAST,SEED,DISH).rooms.none { it.fruit.exists })
     }
 
-    @Test
-    fun forwardCausalityTouchesOnlyThePropThatWasMoved() {
-        var world = engine.start(RelayLevel.BRIDGE)
-        world = world.run(RelayCommand.StoreInVault(Era.PAST, RelayPropId.PLANK))
-        world = world.run(RelayCommand.DropFromVault(Era.FUTURE, RelaySlot.FLOOR))
-        assertFalse(world.isPresent(RelayPropId.PLANK, Era.PAST))
-        assertFalse(world.isPresent(RelayPropId.PLANK, Era.PRESENT))
-        // Moving the sapling today must not disturb the plank lying in tomorrow's room
-        world = world.run(RelayCommand.MoveProp(Era.PRESENT, RelayPropId.PLANT, RelaySlot.FLOOR))
-        assertTrue(world.isPresent(RelayPropId.PLANK, Era.FUTURE))
-        assertEquals(RelayState.SAPLING, world.placement(RelayPropId.PLANT, Era.FUTURE).state)
+    @Test fun aStoredFutureCopyCannotOverwriteEarlierHistoryOrClogTheOnlySlot() {
+        val w = machine.start(SNOW).act(FUTURE,JUG,VAULT)
+        assertTrue(w[PAST].jug.exists && w[PRESENT].jug.exists && !w[FUTURE].jug.exists)
+        w.block(PRESENT,JUG,STAND,true)
+        w.block(PAST,JUG,STAND,true)
+        w.block(FUTURE,APPLE,VAULT)
+        w.block(PAST,TROUGH,PRESS,true)
+        w.block(FUTURE,JUG,VAULT,true)
+        val filled = w.act(PAST,TROUGH)
+        assertTrue(filled[PRESENT].jug.wet)
+        assertFalse(filled[FUTURE].jug.exists)
+        val back = filled.act(FUTURE,JUG,STAND,true)
+        assertNull(back.vault)
+        assertTrue(back[PRESENT].jug.wet)
+        assertFalse(back[FUTURE].jug.wet)
     }
 
-    @Test
-    fun slotsExistPerDay() {
-        // The chasm and the pot belong to the house: they exist on every day
-        val world = engine.start(RelayLevel.BRIDGE)
-        assertTrue(engine.execute(world, RelayCommand.MoveProp(Era.PAST, RelayPropId.PLANK, RelaySlot.CHASM)).accepted)
-        assertTrue(RelaySlot.POT in world.slots(Era.PAST))
-        assertTrue(RelaySlot.POT in world.slots(Era.PRESENT))
-        assertTrue(RelaySlot.POT in world.slots(Era.FUTURE))
-        // The weight plate only exists on tomorrow's door; there is none today or yesterday
-        val kettleWorld = engine.start(RelayLevel.KETTLE)
-        assertTrue(RelaySlot.PLATE in kettleWorld.slots(Era.FUTURE))
-        assertFalse(RelaySlot.PLATE in kettleWorld.slots(Era.PRESENT))
-        assertFalse(engine.execute(kettleWorld, RelayCommand.MoveProp(Era.PRESENT, RelayPropId.KETTLE, RelaySlot.PLATE)).accepted)
-        // The key does not exist yesterday in the key level
-        val keyWorld = engine.start(RelayLevel.KEY)
-        assertFalse(keyWorld.isPresent(RelayPropId.KEY, Era.PAST))
-        assertFalse(engine.execute(keyWorld, RelayCommand.StoreInVault(Era.PAST, RelayPropId.KEY)).accepted)
+    @Test fun noWaterInTomorrowUntilThePlayerPreservesAndDeliversIt() {
+        val start = machine.start(SNOW)
+        assertTrue(start.rooms.all { it.jug==Item(STAND) })
+        val fed = start.act(PAST,BOARD).cross().act(PAST,TROUGH)
+        assertFalse(fed[FUTURE].fruit.exists)
+        assertTrue(fed[PRESENT].jug.wet)
+        assertFalse(fed[FUTURE].jug.wet)
+        fed.block(FUTURE,JUG,WELL)
+        val dry = fed.cross().act(PRESENT,JUG,VAULT).act(PAST,TROUGH)
+        assertTrue(dry.vault!!.item.wet)
+        assertFalse(dry[PRESENT].water)
+        val leak = dry.act(FUTURE,JUG,WELL,true)
+        assertFalse(leak[FUTURE].water)
+        assertFalse(leak[FUTURE].jug.wet)
+        assertFalse(leak.clearPath)
+        assertTrue(leak.finish().isNotEmpty())
+        val pond = dry.act(FUTURE,APPLE,DRAIN).act(FUTURE,JUG,WELL,true)
+        assertTrue(pond.clearPath)
+        assertFalse(pond.act(FUTURE,APPLE,SHELF)[FUTURE].water)
+        assertTrue(pond.cross().won)
     }
 
-    @Test
-    fun kettleEvaporatesOvernightFreezesTomorrowAndOnlyAFullOneIsHeavy() {
-        var world = engine.start(RelayLevel.KETTLE)
-        assertEquals(RelayState.WATER_FULL, world.placement(RelayPropId.KETTLE, Era.PAST).state)
-        assertEquals(RelayState.WATER_HALF, world.placement(RelayPropId.KETTLE, Era.PRESENT).state)
-        assertEquals(RelayState.ICE_HALF, world.placement(RelayPropId.KETTLE, Era.FUTURE).state)
-
-        // The half kettle carried straight to tomorrow's plate is too light
-        world = world.run(RelayCommand.StoreInVault(Era.PRESENT, RelayPropId.KETTLE))
-        world = world.run(RelayCommand.DropFromVault(Era.FUTURE, RelaySlot.PLATE))
-        assertFalse(world.isGateOpen(RelayGate.PLATE, Era.FUTURE))
-        // Carry the half kettle off tomorrow's plate (today's room is free), then borrow yesterday's full one:
-        // dropped on tomorrow's plate it is ice, and ice is heavy
-        world = world.run(RelayCommand.StoreInVault(Era.FUTURE, RelayPropId.KETTLE))
-        world = world.run(RelayCommand.DropFromVault(Era.PRESENT, RelaySlot.FLOOR))
-        world = world.run(RelayCommand.StoreInVault(Era.PAST, RelayPropId.KETTLE))
-        world = world.run(RelayCommand.DropFromVault(Era.FUTURE, RelaySlot.PLATE))
-        assertEquals(RelayState.ICE_FULL, world.placement(RelayPropId.KETTLE, Era.FUTURE).state)
-        assertTrue(world.isGateOpen(RelayGate.PLATE, Era.FUTURE))
+    @Test fun eitherTheWaterOrTheAppleCanSurviveTheSingleSnowfall() {
+        val saved = machine.start(SNOW).act(FUTURE,APPLE,VAULT)
+            .act(PAST,BOARD).cross().act(PAST,TROUGH).cross()
+        val placed = saved.act(FUTURE,APPLE,DRAIN,true)
+        val full = placed.act(PRESENT,JUG,VAULT).act(FUTURE,JUG,WELL,true)
+        assertTrue(full.diverted)
+        assertTrue(full.cross().won)
     }
 
-    @Test
-    fun rewriteErasesUnprotectedFruitButNotVaultedFruitAndTheTreeCanRegrow() {
-        var world = engine.start(RelayLevel.TREE)
-        assertEquals(RelayState.GOLDEN, world.placement(RelayPropId.FRUIT, Era.FUTURE).state)
+    private fun thaw() = machine.start(GEAR).act(PRESENT,COG,VAULT).act(PAST,COG,FIRE,true)
 
-        // Picking the fruit onto the plate does NOT protect it: removing the sapling erases it
-        var naive = world.run(RelayCommand.MoveProp(Era.FUTURE, RelayPropId.FRUIT, RelaySlot.PLATE))
-        assertTrue(naive.isGateOpen(RelayGate.PLATE, Era.FUTURE))
-        naive = naive.run(RelayCommand.MoveProp(Era.PAST, RelayPropId.PLANT, RelaySlot.FLOOR))
-        assertFalse(naive.isPresent(RelayPropId.FRUIT, Era.FUTURE))
-        assertFalse(naive.isGateOpen(RelayGate.PLATE, Era.FUTURE))
-
-        // The sapling goes back into yesterday's wet pot: tree and fruit grow again (watering belongs to the pot)
-        naive = naive.run(RelayCommand.MoveProp(Era.PAST, RelayPropId.PLANT, RelaySlot.POT))
-        assertEquals(RelayState.TREE, naive.placement(RelayPropId.PLANT, Era.PRESENT).state)
-        assertEquals(RelayState.GOLDEN, naive.placement(RelayPropId.FRUIT, Era.FUTURE).state)
-
-        // The intended order: Vault the fruit first, then rewrite, then place it
-        world = world.run(RelayCommand.StoreInVault(Era.FUTURE, RelayPropId.FRUIT))
-        world = world.run(RelayCommand.MoveProp(Era.PAST, RelayPropId.PLANT, RelaySlot.FLOOR))
-        assertFalse(world.isPresent(RelayPropId.FRUIT, Era.FUTURE))
-        world = world.run(RelayCommand.DropFromVault(Era.FUTURE, RelaySlot.PLATE))
-        assertTrue(world.isGateOpen(RelayGate.TREE, Era.PRESENT))
-        assertTrue(world.isGateOpen(RelayGate.PLATE, Era.FUTURE))
+    @Test fun aFrozenGearIsTooLargeForTheAxleAndMeltWaterEvaporates() {
+        val w = machine.start(GEAR)
+        w.block(PAST,WHEEL,PRESS)
+        w.block(FUTURE,BRAKE,PRESS)
+        w.block(PRESENT,COG,AXLE)
+        w.block(PAST,JUG,DRIP)
+        val frozen = w.act(PRESENT,COG,VAULT)
+        frozen.block(PAST,COG,AXLE,true)
+        val fire = thaw()
+        assertTrue(fire.thawed)
+        assertTrue(fire[PAST].jug.wet)
+        assertTrue(fire.rooms.none { it.cog.frozen })
+        assertFalse(fire[PRESENT].jug.wet || fire[FUTURE].jug.wet)
+        val engaged = fire.act(PAST,COG,AXLE).act(PAST,WHEEL).cross()
+        val dry = engaged.act(PRESENT,JUG,LOAD)
+        assertFalse(dry.clearPath)
+        val locked = dry.act(PAST,JUG,VAULT).act(PRESENT,JUG,LOAD,true)
+        assertTrue(locked[PRESENT].jug.wet)
+        assertFalse(locked.clearPath)
+        val freed = locked.act(PRESENT,COG,RACK)
+        assertEquals(AXLE,freed[PAST].cog.site)
+        assertTrue(freed.clearPath)
+        assertTrue(freed.cross().act(FUTURE,BRAKE).cross().won)
     }
 
-    @Test
-    fun frozenKeyThawsAtYesterdaysFireAndTheResultReachesToday() {
-        var world = engine.start(RelayLevel.KEY)
-        world = world.run(RelayCommand.StoreInVault(Era.PRESENT, RelayPropId.KEY))
-        world = world.run(RelayCommand.DropFromVault(Era.PAST, RelaySlot.HEARTH))
-        // Embers today cannot melt it: only yesterday's fire counts
-        val today = engine.advance(world, Era.PRESENT, 5_000L)
-        assertEquals(RelayState.KEY_FROZEN, today.placement(RelayPropId.KEY, Era.PAST).state)
-        world = engine.advance(world, Era.PAST, 1_000L)
-        assertEquals(RelayState.KEY_FROZEN, world.placement(RelayPropId.KEY, Era.PAST).state)
-        world = engine.advance(world, Era.PAST, 600L)
-        assertEquals(RelayState.KEY_THAWED, world.placement(RelayPropId.KEY, Era.PAST).state)
-        assertEquals(RelayState.KEY_THAWED, world.placement(RelayPropId.KEY, Era.PRESENT).state)
-        // A frozen key does not fit the lock
-        val frozen = engine.start(RelayLevel.KEY)
-        assertFalse(engine.execute(frozen, RelayCommand.MoveProp(Era.PRESENT, RelayPropId.KEY, RelaySlot.DOOR)).accepted)
-        world = world.run(RelayCommand.MoveProp(Era.PRESENT, RelayPropId.KEY, RelaySlot.DOOR))
-        assertTrue(world.isGateOpen(RelayGate.PADLOCK, Era.PRESENT))
-        assertTrue(world.isGateOpen(RelayGate.PADLOCK, Era.FUTURE))
+    @Test fun catchTheDripIfTheJugWasNotAtTheStove() {
+        val w = machine.start(GEAR).act(PRESENT,COG,VAULT).act(PAST,COG,RACK,true)
+            .act(PAST,JUG,VAULT).act(PAST,COG,FIRE)
+        assertTrue(w.thawed)
+        assertTrue(w.rooms.none { it.jug.exists })
+        assertFalse(w.vault!!.item.wet)
+        val refilled = w.act(PAST,JUG,DRIP,true)
+        assertTrue(refilled[PAST].jug.wet)
+        assertFalse(refilled[PRESENT].jug.wet)
     }
 
-    @Test
-    fun vaultHoldsOneItemAndRefusesASecondCopyOnAnOccupiedDay() {
-        var world = engine.start(RelayLevel.BRIDGE)
-        world = world.run(RelayCommand.StoreInVault(Era.PRESENT, RelayPropId.PLANK))
-        val full = engine.execute(world, RelayCommand.StoreInVault(Era.PRESENT, RelayPropId.PLANT))
-        assertFalse(full.accepted)
-        assertNotNull(full.message)
-        // The plank is gone from today and tomorrow but still lies in yesterday's room: a second copy is refused there
-        assertFalse(world.isPresent(RelayPropId.PLANK, Era.PRESENT))
-        assertFalse(world.isPresent(RelayPropId.PLANK, Era.FUTURE))
-        assertFalse(engine.execute(world, RelayCommand.DropFromVault(Era.PAST, RelaySlot.FLOOR)).accepted)
-        // Putting it back where it came from always works
-        world = world.run(RelayCommand.DropFromVault(Era.PRESENT, RelaySlot.FLOOR))
-        assertEquals(null, world.vault)
+    @Test fun theLightRackSwapsOccupiedHolesAndRemembersBothAngles() {
+        val w = machine.start(LIGHT)
+        val exchanged = w.act(FUTURE,BRASS,NE)
+        assertEquals(Item(NE,Form.BACKSLASH),exchanged[FUTURE].brass)
+        assertEquals(Item(SW,Form.SLASH),exchanged[FUTURE].glass)
+        assertEquals(w[PRESENT],exchanged[PRESENT])
+        val box = exchanged.act(FUTURE,GLASS,VAULT)
+        box.block(FUTURE,GLASS,NE,true)
+        val reset = box.act(FUTURE,GLASS,SW,true)
+        assertEquals(exchanged.rooms,reset.rooms)
+        val past = w.act(PAST,BRASS,M)
+        assertTrue(Sunlight.trace(past,PAST).lit)
+        assertFalse(Sunlight.trace(past,PRESENT).lit)
+        assertTrue(Sunlight.trace(past,FUTURE).stopped)
+        val moved = past.act(FUTURE,GLASS,VAULT).act(PRESENT,GLASS,NW,true)
+        assertFalse(moved[PAST].glass.exists)
+        assertEquals(moved[PRESENT].glass,moved[FUTURE].glass)
     }
 
-    @Test
-    fun pouringNeedsASaplingInThePotConsumesWaterAndWatersThePot() {
-        var world = engine.start(RelayLevel.HUB)
-        // No sapling in yesterday's pot yet? There is: the pot is dry
-        assertFalse(world.potWet[Era.PAST.ordinal])
-        world = world.run(RelayCommand.PourWater(Era.PAST))
-        assertTrue(world.potWet[Era.PAST.ordinal])
-        assertEquals(RelayState.WATER_HALF, world.placement(RelayPropId.KETTLE, Era.PAST).state)
-        assertEquals(RelayState.TREE, world.placement(RelayPropId.PLANT, Era.PRESENT).state)
-        assertEquals(RelayState.GREEN, world.placement(RelayPropId.FRUIT, Era.PRESENT).state)
-        assertEquals(RelayState.GOLDEN, world.placement(RelayPropId.FRUIT, Era.FUTURE).state)
-        // Already watered
-        assertFalse(engine.execute(world, RelayCommand.PourWater(Era.PAST)).accepted)
-        // A frozen kettle cannot pour
-        assertFalse(engine.execute(world, RelayCommand.PourWater(Era.FUTURE)).accepted)
+    @Test fun aHeatedCatchStaysOpenAfterTheBeamMovesAway() {
+        val heated = machine.start(LIGHT).act(FUTURE,GLASS,SE).act(FUTURE,BRASS,N)
+        assertTrue(heated.thawed)
+        assertEquals(SoundCue.ICE_CRACK,heated.lastSound?.cue)
+        val free = heated.act(FUTURE,BRASS,S)
+        assertTrue(free.thawed)
+        assertFalse(Sunlight.trace(free,FUTURE).stopped)
+        assertFalse(free.isDayOpen(FUTURE))
+        assertTrue(free.finish().isNotEmpty())
+    }
+
+    @Test fun theLiftChangesTheSourceAndReusesTheFruitAndTheWaterBelow() {
+        var w = machine.start(HUB)
+        w.block(FUTURE,BRASS,VAULT)
+        w.block(FUTURE,COG,VAULT)
+        w = w.act(FUTURE,APPLE,VAULT).act(PAST,TROUGH).act(PAST,APPLE,BASKET,true).cross()
+        assertFalse(w.grown)
+        assertTrue(w[PRESENT].jug.wet)
+        w = w.act(FUTURE,BRASS,SPIN).act(FUTURE,BRASS,NW)
+        assertTrue(w.thawed)
+        assertFalse(w[FUTURE].cog.frozen)
+        w = w.act(FUTURE,COG,VAULT).act(PRESENT,COG,AXLE,true).act(PRESENT,JUG,LOAD)
+        assertTrue(w.clearPath)
+        assertFalse(w[FUTURE].cog.exists)
+        val roof = Sunlight.lens(w,FUTURE)
+        w = w.cross()
+        assertNotEquals(roof,Sunlight.lens(w,FUTURE))
+        assertFalse(w.clearPath)
+        w = w.act(PAST,APPLE,VAULT).act(FUTURE,APPLE,DRAIN,true)
+            .act(PRESENT,JUG,VAULT).act(FUTURE,JUG,WELL,true)
+        assertTrue(w[FUTURE].water)
+        assertFalse(w.isDayOpen(PAST))
+        assertFalse(w.isDayOpen(PRESENT))
+        assertFalse(w.clearPath)
+        assertEquals(3,w.finish().size)
     }
 }

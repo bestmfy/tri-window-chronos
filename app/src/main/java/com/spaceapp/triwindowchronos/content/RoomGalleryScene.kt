@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -20,7 +19,6 @@ import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.PointLightComponent
-import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
@@ -35,13 +33,15 @@ import com.pico.spatial.ui.foundation.layout.depth
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 import com.spaceapp.triwindowchronos.ChronosSession
+import com.spaceapp.triwindowchronos.completesMansion
+import com.spaceapp.triwindowchronos.Era
 import com.spaceapp.triwindowchronos.RelayLevel
+import com.spaceapp.triwindowchronos.StageMode
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * 3D Room Collection & 2x2 Jigsaw Assembly Gallery (时空藏馆 · 房间拼图):
@@ -49,7 +49,7 @@ import kotlin.math.sqrt
  * In this spatial gallery, players physically pinch-grab each collected miniature room
  * from the front collection tray and snap it into its matching quadrant on the 2x2 Architect's
  * Jigsaw Pedestal. Assembling all 4 rooms fuses them into ONE complete panoramic mansion and
- * unlocks Hidden Finale Level 5 (《时之枢纽》)!
+ * unlocks Hidden Finale Level 5 (《把冬天带回家》)!
  */
 @Composable
 internal fun RoomGalleryViewport(
@@ -67,13 +67,13 @@ internal fun RoomGalleryViewport(
         onDispose { gallery.destroy() }
     }
 
-    LaunchedEffect(gallery) {
-        var previous = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val dt = (now - previous).coerceAtMost(50_000_000L) / 1_000_000_000f
-            gallery.tick(dt, session.collectedRooms, session.assembledRooms)
-            previous = now
+    LaunchedEffect(gallery, session.stagePaused) {
+        if (session.stagePaused) gallery.cancelDrag()
+    }
+
+    LaunchedEffect(gallery, session.sceneReady, session.stagePaused) {
+        runStageClock(visible = { session.sceneReady && !session.stagePaused }) { elapsed ->
+            gallery.tick(elapsed / 1000f, session.collectedRooms, session.assembledRooms)
         }
     }
 
@@ -85,9 +85,9 @@ internal fun RoomGalleryViewport(
         val halfD = converter.dpToLength(depth, LengthUnit.Meters) * 0.5f
         val maxSafeScale = minOf(
             (halfW * 0.90f) / 0.56f,
-            (halfH * 0.90f) / 0.34f,
+            (halfH * .645f) / 0.383f,
             (halfD * 0.88f) / 0.36f,
-            1.48f,
+            1.12f,
         ).coerceAtLeast(0.35f)
         val effectiveScale = (maxSafeScale * (scaleMult / 1.18f)).coerceIn(0.35f, maxSafeScale)
 
@@ -147,15 +147,18 @@ private class JigsawPieceRig(
     val slotTargetAura: Entity?,
 ) {
     var curPos: Vector3 = trayPos
-    var curScale: Float = 0.62f
+    var curScale: Float = 0.54f
+
+    fun positionFromBase() {
+        entity.transform.setPosition(Vector3(curPos.x, curPos.y + 0.106f * curScale, curPos.z))
+    }
 }
 
 private class RoomGalleryScene(
-    private val context: Context,
+    context: Context,
     private val session: ChronosSession,
-) {
+) : CabinScene(context) {
     private val buildMutex = Mutex()
-    private var primitives: StagePrimitives? = null
     private var root: Entity? = null
     private var galleryRoot: Entity? = null
     private var built = false
@@ -175,6 +178,9 @@ private class RoomGalleryScene(
 
     private var hoveredPiece: JigsawPieceRig? = null
     private var draggingPiece: JigsawPieceRig? = null
+    private var touchingCore = false
+    private val shadowSlots = mutableMapOf<RelayLevel, Entity>()
+    private val litTracks = mutableMapOf<RelayLevel, Entity>()
     private var dragPos = Vector3(0f, 0f, 0f)
     private var totalDragDist = 0f
 
@@ -197,21 +203,26 @@ private class RoomGalleryScene(
         buildMutex.withLock {
             val container = root ?: return
             if (built || primitives == null) return
-            built = true
-
-            val g = Entity()
+            session.preparedParts = 0
+            fun current() = root === container && session.stageMode == StageMode.ROOM_GALLERY
+            prepareStage(container,null,CabinModels.gallery, session, ::current)
+            if (!current()) return
+            val g = Entity().apply { enabled = false }
             galleryRoot = g
             container.addChild(g)
 
             // Grand 2-Story 2x2 Architectural Dollhouse Shadowbox Frame (ZERO front/back occlusion!)
-            val frameBaseY = -0.165f
-            val frameZ = -0.055f
+            val frameBaseY = StageGeometry.GALLERY_BASE
+            val frameZ = StageGeometry.GALLERY_Z
             g.placeGlb("jigsaw_pedestal.glb", 0f, frameBaseY, frameZ)
 
             // Central Finale Showcase Pedestal: rises with orbiting golden rune gems when all 4 rooms snap in!
-            finaleCoreCrystal = g.placeGlb("chronos_crystal.glb", 0f, frameBaseY + 0.215f, frameZ + 0.145f, scale = 1.45f)
-                ?.apply { enabled = false }
-            finaleGoldAura = g.placeGlb("stage_aura_gold.glb", 0f, frameBaseY + 0.002f, frameZ, scale = 1.95f)
+            finaleCoreCrystal = g.group(0f, StageGeometry.GALLERY_CENTER, 0.128f).apply {
+                placeGlb("chronos_crystal.glb", 0f, -0.025f, 0f)
+                attachGrip(StageGeometry.CORE_HIT_SIZE)
+                enabled = false
+            }
+            finaleGoldAura = g.placeGlb("stage_aura_gold.glb", 0f, frameBaseY + 0.002f, frameZ)
                 ?.apply { enabled = false }
             val runeMat = UnlitMaterial.create().apply {
                 toGlobal()
@@ -221,27 +232,23 @@ private class RoomGalleryScene(
             val sphereMesh = checkNotNull(primitives).sphere
             repeat(4) {
                 val orb = ModelEntity(sphereMesh, runeMat).apply {
-                    transform.setScaleVector(Vector3(0.011f, 0.011f, 0.011f))
+                    transform.setScaleVector(Vector3(0.006f))
                     enabled = false
                 }
                 g.addChild(orb)
                 finaleOrbitRunes += orb
             }
 
-            // 4 open face-on 2-story mansion quadrants + 4 ergonomic front tray positions below
-            val lowerY = frameBaseY + 0.022f
-            val upperY = frameBaseY + 0.242f
-            val layout = listOf(
-                Triple(RelayLevel.BRIDGE, Vector3(-0.345f, -0.245f, 0.215f), Vector3(-0.162f, lowerY, frameZ + 0.004f)),
-                Triple(RelayLevel.KETTLE, Vector3(-0.115f, -0.245f, 0.230f), Vector3(0.162f, lowerY, frameZ + 0.004f)),
-                Triple(RelayLevel.TREE, Vector3(0.115f, -0.245f, 0.230f), Vector3(-0.162f, upperY, frameZ + 0.004f)),
-                Triple(RelayLevel.KEY, Vector3(0.345f, -0.245f, 0.215f), Vector3(0.162f, upperY, frameZ + 0.004f)),
-            )
-
-            for ((level, trayPos, slotPos) in layout) {
-                val slotAura = g.placeGlb("target_aura_green.glb", slotPos.x, slotPos.y + 0.010f, slotPos.z + 0.020f, scale = 0.26f)
-                    ?.apply { enabled = false }
-                val hoverAura = g.placeGlb("stage_aura_cyan.glb", trayPos.x, trayPos.y - 0.004f, trayPos.z, scale = 0.65f)
+            for (level in RelayLevel.mainRooms) {
+                val slotPos = StageGeometry.gallerySlot(level)
+                val trayPos = StageGeometry.galleryTray(level)
+                buildSocket(g, level, slotPos)
+                val slotAura = g.placeGlb("target_aura_green.glb", slotPos.x, slotPos.y + 0.105f, slotPos.z + 0.030f)
+                    ?.apply {
+                        transform.setEulerAngles(EulerAngles(pitch = 78f))
+                        enabled = false
+                    }
+                val hoverAura = g.placeGlb("stage_aura_cyan.glb", trayPos.x, trayPos.y - 0.004f, trayPos.z)
                     ?.apply { enabled = false }
 
                 val pieceEntity = buildCompletedRoomMiniature(g, level, trayPos)
@@ -253,80 +260,91 @@ private class RoomGalleryScene(
                     hoverAura = hoverAura,
                     slotTargetAura = slotAura,
                 )
+                if (!current()) return
                 pieces[level] = rig
                 pieceByEntity[pieceEntity] = rig
+                if (level.number < RelayLevel.mainRooms.size) session.preparedParts = level.number
             }
 
+            if (container !== root) return
+            built = true
             render(session.collectedRooms, session.assembledRooms, stageScale)
+            g.enabled = true
+            session.preparedParts = RelayLevel.mainRooms.size
+        }
+    }
+
+    // Each empty cubby shows its roof, a numbered row of lights and the route into the centre.
+    // Its brass connection takes over as soon as a room locks into place.
+    private fun buildSocket(g: Entity, level: RelayLevel, p: Vector3) {
+        val trim = when (level) {
+            RelayLevel.ORCHARD -> cranberry
+            RelayLevel.SNOW -> holly
+            RelayLevel.GEAR -> Color4(0.14f, 0.38f, 0.65f, 1f)
+            else -> Color4(0.60f, 0.32f, 0.60f, 1f)
+        }
+        shadowSlots[level] = g.group(p.x, p.y, -0.142f).apply {
+            box(0f, 0.102f, 0f, 0.294f, 0.195f, 0.005f, midnight)
+            for (side in listOf(-1f, 1f)) {
+                box(side * 0.058f, 0.147f, 0.005f, 0.124f, 0.009f, 0.004f, trim).turn(roll = -19f * side)
+                box(side * 0.10f, 0.084f, 0.005f, 0.006f, 0.089f, 0.004f, trim)
+                box(side * 0.104f, 0.040f, 0.008f, 0.008f, 0.008f, 0.002f, candle).turn(roll = 45f)
+            }
+            box(0f, 0.038f, 0.006f, 0.192f, 0.004f, 0.004f, trim)
+            repeat(level.number) { i ->
+                val offset = (i - (level.number - 1) * 0.5f) * 0.029f
+                box(offset, 0.098f, 0.010f, 0.014f, 0.014f, 0.004f, candle).turn(roll = 45f)
+            }
+        }
+        val side = if (p.x < 0f) -1f else 1f
+        val row = if (p.y > 0f) 1f else -1f
+        val cy = StageGeometry.GALLERY_CENTER
+        litTracks[level] = g.group(0f, cy, 0.072f).apply {
+            box(side * 0.150f, row * 0.004f, 0f, 0.232f, 0.004f, 0.003f, trim)
+            repeat(4) { i -> sphere(side * (0.054f + 0.064f * i), row * 0.005f, 0.002f, 0.004f, candle) }
+            box(side * 0.002f, row * 0.118f, 0f, 0.004f, 0.164f, 0.004f, trim)
+            enabled = false
         }
     }
 
     private suspend fun buildCompletedRoomMiniature(parent: Entity, level: RelayLevel, pos: Vector3): Entity {
-        val room = Entity().apply {
+        val piece = Entity().apply {
             transform.setPosition(pos)
-            transform.setScaleVector(Vector3(0.62f, 0.62f, 0.62f))
+            transform.setScaleVector(Vector3(0.54f, 0.54f, 0.54f))
         }
-        parent.addChild(room)
+        parent.addChild(piece)
+        val room = Entity().apply { transform.setPosition(Vector3(0f, -0.106f, 0f)) }
+        piece.addChild(room)
 
-        // Completed iconic diorama per cleared level!
-        val shell = if (level in listOf(RelayLevel.BRIDGE, RelayLevel.KETTLE, RelayLevel.KEY)) "cabin_chasm.glb" else "cabin_shell.glb"
-        room.placeGlb(shell, 0f, 0f, 0f)
-        room.placeGlb("wall_clock.glb", 0.088f, 0.088f, -0.072f)
-        room.placeGlb("exit_door.glb", 0.138f, 0.024f, 0.020f)
-        room.placeGlb("clockwork_robot.glb", 0.088f, 0.024f, 0.024f)?.apply {
-            transform.setEulerAngles(EulerAngles(yaw = 90f))
-        }
-
-        when (level) {
-            RelayLevel.BRIDGE -> {
-                // the plank laid across the chasm, the sapling out of its pot
-                room.placeGlb("bare_plank.glb", -0.049f, 0.044f, 0.036f)?.apply {
-                    transform.setEulerAngles(EulerAngles(roll = -90f))
-                }
-                room.placeGlb("planter_pot.glb", 0.096f, 0.024f, 0.054f)
-                room.placeGlb("sprout.glb", -0.062f, 0.024f, 0.014f)?.apply {
-                    transform.setScaleVector(Vector3(1.8f, 1.8f, 1.8f))
-                }
-            }
-            RelayLevel.KETTLE -> {
-                // tomorrow's plate held down by the frozen full kettle
-                room.placeGlb("mech_plate.glb", 0.040f, 0.024f, 0.034f)
-                room.placeGlb("watering_can_ice_full.glb", 0.040f, 0.031f, 0.034f)
-            }
-            RelayLevel.TREE -> {
-                // the tree is gone; tomorrow's plate is held down by the golden fruit
-                room.placeGlb("planter_pot.glb", 0.096f, 0.024f, 0.054f)
-                room.placeGlb("mech_plate.glb", 0.040f, 0.024f, 0.034f)
-                room.placeGlb("golden_fruit.glb", 0.040f, 0.033f, 0.034f)
-            }
-            RelayLevel.KEY -> {
-                // the key thawed at yesterday's fire, the lock open
-                room.placeGlb("fireplace_fire.glb", -0.092f, 0.024f, -0.050f)
-                room.placeGlb("hearth_grate.glb", -0.092f, 0.024f, 0.002f)
-                room.placeGlb("golden_key.glb", 0.126f, 0.054f, 0.020f)
-            }
-            RelayLevel.HUB -> Unit // the finale is not a collectible room
-        }
-
-        // Attach hitbox + eye-gaze hover illumination directly on the miniature room
-        val prims = checkNotNull(primitives)
-        val shape = ShapeResource.createBox(Vector3(0.32f, 0.22f, 0.22f)).apply { toGlobal() }.also { hitShapes += it }
-        room.components.set(InteractableComponent())
-        room.components.set(HoverEffectComponent())
-        room.components.set(CollisionComponent(collisionShape = listOf(shape), physicsMaterial = prims.physics))
-        room.enabled = false
-        return room
+        RoomDetails(this).souvenir(room,level)
+        piece.attachGrip(Vector3(0.32f, 0.22f, 0.22f))
+        piece.enabled = false
+        return piece
     }
+
+    private fun Entity.attachGrip(size: Vector3) {
+        val shape = ShapeResource.createBox(size).apply { toGlobal() }.also { hitShapes += it }
+        components.set(InteractableComponent())
+        components.set(HoverEffectComponent())
+        components.set(CollisionComponent(collisionShape = listOf(shape), physicsMaterial = checkNotNull(primitives).physics))
+    }
+
+    private fun isCore(hit: Entity?) = hit != null && hit == finaleCoreCrystal && session.finaleShowcaseUnlocked
 
     fun updateHover(hitEntity: Entity?, collected: Set<RelayLevel>, assembled: Set<RelayLevel>) {
         if (draggingPiece != null) return
+        if (isCore(hitEntity)) {
+            hoveredPiece = null
+            session.hoveredLabel = "轻捏晶核，展开终极试炼。"
+            return
+        }
         val rig = hitEntity?.let { pieceByEntity[it] }
         if (rig != null && rig.level in collected && rig.level !in assembled) {
             hoveredPiece = rig
-            session.hoveredLabel = "🧩 收藏房间「${rig.level.title}」· 捏住拖到 2×2 拼图底座里它自己的格子（或轻捏自动拼入）"
+            session.hoveredLabel = "「${rig.level.title}」拖到绿圈，或轻捏归位。"
         } else if (rig != null && rig.level in assembled) {
             hoveredPiece = null
-            session.hoveredLabel = "✨ 已拼入「${rig.level.title}」(${assembled.size}/4)"
+            session.hoveredLabel = "已拼入「${rig.level.title}」(${assembled.size}/4)"
         } else {
             hoveredPiece = null
             session.hoveredLabel = null
@@ -334,7 +352,13 @@ private class RoomGalleryScene(
     }
 
     fun handleTap(hitEntity: Entity?, session: ChronosSession) {
+        if (session.stageMode != StageMode.ROOM_GALLERY) return
+        if (isCore(hitEntity)) {
+            session.startFinale()
+            return
+        }
         val rig = hitEntity?.let { pieceByEntity[it] } ?: return
+        session.touchStage()
         if (rig.level in session.collectedRooms && rig.level !in session.assembledRooms) {
             session.snapRoomIntoJigsaw(rig.level)
         }
@@ -342,8 +366,10 @@ private class RoomGalleryScene(
 
     fun beginDrag(hitEntity: Entity?, collected: Set<RelayLevel>, assembled: Set<RelayLevel>) {
         draggingPiece = null
+        touchingCore = isCore(hitEntity)
         totalDragDist = 0f
         val rig = hitEntity?.let { pieceByEntity[it] } ?: return
+        session.touchStage()
         if (rig.level !in collected || rig.level in assembled) return
         draggingPiece = rig
         dragPos = rig.curPos
@@ -352,37 +378,31 @@ private class RoomGalleryScene(
 
     fun updateDrag(dxMeters: Float, dyMeters: Float, dzMeters: Float) {
         val rig = draggingPiece ?: return
-        val s = stageScale.coerceAtLeast(0.30f)
-        val gain = 1.40f / s
-        val sx = dxMeters * gain
-        val sy = dyMeters * gain
-        val sz = dzMeters * gain
-        totalDragDist += sqrt(sx * sx + sy * sy + sz * sz)
-        dragPos = Vector3(
-            (dragPos.x + sx).coerceIn(-0.55f, 0.55f),
-            (dragPos.y + sy).coerceIn(-0.26f, 0.30f),
-            (dragPos.z + sz).coerceIn(-0.30f, 0.34f),
-        )
+        val next = StageGeometry.dragMiniature(dragPos, Vector3(dxMeters, dyMeters, dzMeters), stageScale)
+        totalDragDist += StageGeometry.dist(next, dragPos)
+        dragPos = next
         rig.curPos = dragPos
-        rig.entity.transform.setPosition(dragPos)
+        rig.positionFromBase()
     }
 
     fun endDrag(session: ChronosSession) {
+        if (touchingCore) {
+            touchingCore = false
+            if (session.stageMode == StageMode.ROOM_GALLERY) session.startFinale()
+            return
+        }
         val rig = draggingPiece ?: return
         rig.slotTargetAura?.enabled = false
         val isQuickTap = totalDragDist < 0.015f
-        val dx = dragPos.x - rig.slotPos.x
-        val dy = dragPos.y - rig.slotPos.y
-        val dz = dragPos.z - rig.slotPos.z
-        val distToSlot = sqrt(dx * dx + dy * dy + dz * dz)
         draggingPiece = null
         // A real drag must bring the room near its own quadrant; a light pinch is the accessibility shortcut
-        if (isQuickTap || distToSlot < 0.24f) {
+        if (isQuickTap || StageGeometry.fitsGallerySlot(dragPos, rig.slotPos)) {
             session.snapRoomIntoJigsaw(rig.level)
         }
     }
 
     fun cancelDrag() {
+        touchingCore = false
         draggingPiece?.slotTargetAura?.enabled = false
         draggingPiece = null
     }
@@ -394,16 +414,19 @@ private class RoomGalleryScene(
             previousScale = scale
             container.transform.setScaleVector(Vector3(scale, scale, scale))
         }
-        val allAssembled = assembled.containsAll(RelayLevel.entries)
+        val allAssembled = assembled.completesMansion()
         finaleCoreCrystal?.enabled = allAssembled
         finaleGoldAura?.enabled = allAssembled
         finaleOrbitRunes.forEach { it.enabled = allAssembled }
         for ((level, rig) in pieces) {
             rig.entity.enabled = level in collected
+            shadowSlots[level]?.enabled = level !in assembled
+            litTracks[level]?.enabled = level in assembled
         }
     }
 
     fun tick(dt: Float, collected: Set<RelayLevel>, assembled: Set<RelayLevel>) {
+        if (!built) return
         pulsePhase = (pulsePhase + dt) % 100f
         val alpha = (dt * 8.5f).coerceIn(0f, 1f)
 
@@ -419,45 +442,46 @@ private class RoomGalleryScene(
                     rig.trayPos.y + 0.005f * sin(pulsePhase * 2.4f + level.ordinal),
                     rig.trayPos.z,
                 )
-                val targetScale = if (isAssembled) 0.94f else 0.60f
+                val targetScale = if (isAssembled) 0.94f else 0.54f
                 rig.curPos = Vector3(
                     rig.curPos.x + (targetPos.x - rig.curPos.x) * alpha,
                     rig.curPos.y + (targetPos.y - rig.curPos.y) * alpha,
                     rig.curPos.z + (targetPos.z - rig.curPos.z) * alpha,
                 )
                 rig.curScale += (targetScale - rig.curScale) * alpha
-                rig.entity.transform.setPosition(rig.curPos)
+                rig.positionFromBase()
                 rig.entity.transform.setScaleVector(Vector3(rig.curScale, rig.curScale, rig.curScale))
             }
 
             val showHover = (hoveredPiece == rig && draggingPiece == null && !isAssembled)
             rig.hoverAura?.apply {
-                enabled = showHover
-                if (showHover) {
-                    val p = 0.68f * (1f + 0.06f * sin(pulsePhase * 4.5f))
+                enabled = !isAssembled && draggingPiece != rig
+                if (enabled) {
+                    val p = (if (showHover) 0.69f else 0.55f) * (1f + 0.06f * sin(pulsePhase * 4.5f))
                     transform.setScaleVector(Vector3(p, 1f, p))
                 }
             }
+            rig.slotTargetAura?.enabled = !isAssembled && (draggingPiece == rig || showHover)
             if (rig.slotTargetAura?.enabled == true) {
-                val gp = 0.28f * (1f + 0.12f * sin(pulsePhase * 5.0f))
+                val gp = 0.177f * (1f + 0.12f * sin(pulsePhase * 5.0f))
                 rig.slotTargetAura.transform.setScaleVector(Vector3(gp, 1f, gp))
             }
         }
 
         if (finaleCoreCrystal?.enabled == true) {
             unlockProgress = (unlockProgress + dt * 1.4f).coerceAtMost(1f)
-            val riseY = 0.015f + 0.042f * unlockProgress + 0.010f * sin(pulsePhase * 2.8f)
+            val riseY = StageGeometry.GALLERY_CENTER - 0.068f * (1f - unlockProgress) + 0.005f * sin(pulsePhase * 2.8f)
             val cScale = 0.40f + 1.10f * unlockProgress
             finaleCoreCrystal?.transform?.setEulerAngles(EulerAngles(yaw = pulsePhase * 58f))
-            finaleCoreCrystal?.transform?.setPosition(Vector3(0f, riseY, 0.095f))
+            finaleCoreCrystal?.transform?.setPosition(Vector3(0f, riseY, 0.128f))
             finaleCoreCrystal?.transform?.setScaleVector(Vector3(cScale, cScale, cScale))
             val auraPulse = 1.90f * (0.94f + 0.08f * sin(pulsePhase * 3.6f))
             finaleGoldAura?.transform?.setScaleVector(Vector3(auraPulse, 1f, auraPulse))
             finaleOrbitRunes.forEachIndexed { i, orb ->
                 val ang = pulsePhase * 1.8f + i * (PI.toFloat() * 0.5f)
-                val r = 0.072f * unlockProgress
+                val r = 0.054f * unlockProgress
                 orb.transform.setPosition(
-                    Vector3(r * cos(ang), riseY + 0.026f + 0.014f * sin(ang * 2f), 0.095f + r * sin(ang)),
+                    Vector3(r * cos(ang), riseY + 0.046f * sin(ang), 0.127f + 0.022f * sin(ang * 2f)),
                 )
             }
         } else {
@@ -466,7 +490,10 @@ private class RoomGalleryScene(
     }
 
     fun destroy() {
-        galleryRoot?.destroy()
+        built = false
+        shadowSlots.clear()
+        litTracks.clear()
+        galleryRoot?.releaseBranch()
         galleryRoot = null
         root?.destroy()
         root = null
@@ -474,24 +501,9 @@ private class RoomGalleryScene(
         hitShapes.clear()
         runCatching { finaleRuneMat?.close() }
         finaleRuneMat = null
+        releaseCabinArt()
         finaleOrbitRunes.clear()
         pieces.clear()
         pieceByEntity.clear()
     }
-
-    private suspend fun Entity.placeGlb(
-        fileName: String,
-        x: Float,
-        y: Float,
-        z: Float,
-        scale: Float = 1.0f,
-    ): Entity? {
-        val model = ModelLibrary.loadInstance(context, fileName, scale) ?: return null
-        model.transform.setPosition(Vector3(x, y, z))
-        addChild(model)
-        return model
-    }
 }
-
-private val Entity.transform: TransformComponent
-    get() = checkNotNull(components[TransformComponent::class.java])

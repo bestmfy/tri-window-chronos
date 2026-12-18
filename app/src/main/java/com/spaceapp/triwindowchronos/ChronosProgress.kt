@@ -8,7 +8,7 @@ import android.content.Context
 data class ProgressSnapshot(
     val collected: Set<RelayLevel> = emptySet(),
     val assembled: Set<RelayLevel> = emptySet(),
-    val currentLevel: RelayLevel = RelayLevel.BRIDGE,
+    val currentLevel: RelayLevel = RelayLevel.ORCHARD,
     val audioMuted: Boolean = false,
     val bestTimesMs: Map<RelayLevel, Long> = emptyMap(),
     val controlsSeen: Boolean = false,
@@ -25,7 +25,7 @@ internal interface ProgressStore {
 /**
  * Pure-Kotlin text codec for [ProgressSnapshot].
  *
- * Format: four `key=value` lines joined by `\n` (`collected`, `assembled`, `level`, `muted`).
+ * Six key/value lines store collected rooms, assembled rooms, the current level, mute, best times and controls.
  * Decoding never throws and falls back to field defaults on malformed input.
  */
 internal object ProgressCodec {
@@ -79,7 +79,7 @@ internal object ProgressCodec {
                 fields[key] = value
             }
 
-            val collected: Set<RelayLevel> = parseLevels(fields[KEY_COLLECTED])
+            val collected = parseLevels(fields[KEY_COLLECTED]).filterTo(mutableSetOf()) { it.isMainRoom }
             val rawAssembled: Set<RelayLevel> = parseLevels(fields[KEY_ASSEMBLED])
             val assembled: Set<RelayLevel> = rawAssembled.filterTo(mutableSetOf()) { it in collected }
             val currentLevel: RelayLevel = parseLevel(fields[KEY_LEVEL])
@@ -140,10 +140,10 @@ internal object ProgressCodec {
 
     private fun parseLevel(raw: String?): RelayLevel {
         if (raw.isNullOrBlank()) {
-            return RelayLevel.BRIDGE
+            return RelayLevel.ORCHARD
         }
-        val ordinal: Int = raw.trim().toIntOrNull() ?: return RelayLevel.BRIDGE
-        return RelayLevel.entries.getOrNull(ordinal) ?: RelayLevel.BRIDGE
+        val ordinal: Int = raw.trim().toIntOrNull() ?: return RelayLevel.ORCHARD
+        return RelayLevel.entries.getOrNull(ordinal) ?: RelayLevel.ORCHARD
     }
 }
 
@@ -164,7 +164,8 @@ internal class InMemoryProgressStore(
 }
 
 /**
- * SharedPreferences-backed store using a single `"snapshot"` string key.
+ * Keep the previous build's snapshot intact for rollback. A save in this build
+ * always takes precedence, including a deliberate full reset.
  */
 internal class SharedPreferencesProgressStore(context: Context) : ProgressStore {
     private val prefs = context.applicationContext
@@ -172,7 +173,7 @@ internal class SharedPreferencesProgressStore(context: Context) : ProgressStore 
 
     override fun load(): ProgressSnapshot {
         return try {
-            ProgressCodec.decode(prefs.getString(KEY_SNAPSHOT, null))
+            readProgress(prefs.getString(KEY_SNAPSHOT, null), prefs.getString("snapshot_four_seasons", null) ?: prefs.getString("snapshot", null))
         } catch (_: Exception) {
             ProgressSnapshot()
         }
@@ -189,6 +190,10 @@ internal class SharedPreferencesProgressStore(context: Context) : ProgressStore 
 
     private companion object {
         const val PREFS_NAME: String = "chronos_progress"
-        const val KEY_SNAPSHOT: String = "snapshot"
+        const val KEY_SNAPSHOT: String = "snapshot_winter_homecoming"
     }
 }
+
+internal fun readProgress(current: String?, legacy: String?): ProgressSnapshot =
+    if (current != null) ProgressCodec.decode(current)
+    else ProgressSnapshot(audioMuted = ProgressCodec.decode(legacy).audioMuted)
