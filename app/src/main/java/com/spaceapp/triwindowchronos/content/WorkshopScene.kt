@@ -58,8 +58,25 @@ internal class WorkshopScene(
             disc(r,c.x,bottom-.002f,c.z,radius,brassConduit,false)
             disc(r,c.x,bottom,c.z,radius*.81f,shadow,false)
         }
+        if (SEED in controls) {
+            val dish = g.point(world,d,DISH)
+            val surface = dish.y - g.UNIT*.277f
+            disc(r,dish.x,surface-.003f,dish.z,.022f,brassConduit,false)
+            disc(r,dish.x,surface-.001f,dish.z,.019f,snow,false)
+            disc(r,dish.x,surface,dish.z,.014f,timber,false)
+        }
         if (APPLE in controls) perch(SHELF,.259f,.021f)
         if (JUG in controls) perch(STAND,.333f,.027f)
+        if (l == LIGHT) {
+            // Separate wall brackets sit visibly outside the optical grid.
+            for (key in listOf(GOLD_REST,BLUE_REST)) {
+                val p = g.point(world,d,key)
+                val trim = if (key==GOLD_REST) brassConduit else iceBlue
+                r.box(p.x,p.y-.023f,p.z-.016f,.044f,.005f,.052f,timber)
+                r.box(p.x,p.y-.021f,p.z+.011f,.045f,.005f,.004f,trim)
+                r.box(p.x,p.y,p.z-.024f,.009f,.046f,.009f,trim)
+            }
+        }
         if (tower && d == FUTURE) {
             perch(RACK,.345f,.029f)
             val gold = g.point(world,d,SHELF)

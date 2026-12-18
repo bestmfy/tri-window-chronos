@@ -60,8 +60,8 @@ internal fun RelayWorld.assertSoundBoard() {
         val r = w[d]
         check(r.cog.site!=AXLE || !r.cog.frozen)
         check(r.brass.site!=r.glass.site || !r.brass.exists)
-        check(!r.brass.exists || r.brass.site.socket in 0..8)
-        check(!r.glass.exists || r.glass.site.socket in 0..8)
+        check(!r.brass.exists || r.brass.site.socket in 0..8 || level==RelayLevel.LIGHT && r.brass.site==GOLD_REST)
+        check(!r.glass.exists || r.glass.site.socket in 0..8 || level==RelayLevel.LIGHT && r.glass.site==BLUE_REST)
         check(d!=FUTURE || !r.water || r.fruit.site==DRAIN)
         for (id in listOf(APPLE,JUG,COG,BRASS,GLASS)) {
             val o = r.get(id)

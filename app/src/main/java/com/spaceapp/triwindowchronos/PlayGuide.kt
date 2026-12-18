@@ -21,10 +21,14 @@ internal val RelayLevel.opening get() = when (this) {
 
 internal fun RelayWorld.guideLine(learned: Boolean): String = when {
     onMove -> if (robotEra == FUTURE) "最后一段路了。" else "小人正从${robotEra.label}走向${robotEra.next?.label}。"
+    level == ORCHARD && !planted && vault == null && rooms.none { it.fruit.exists } ->
+        "树和金果一起消失了。再轻捏树苗，就能种回去。"
+    level == ORCHARD && planted && vault != null ->
+        "紫箱里的金果不随过去改变。看看昨天的树苗。"
     level == ORCHARD && !learned && vault == null ->
         "送小人走到明天。捏住拖动，紫箱能把一件物品带到另一天。"
     level == ORCHARD && vault != null -> "箱里的物品不随过去改变。捏住拖动，或轻捏物品再捏落点。"
-    level == ORCHARD && planted && robotEra != PAST -> "横枝卡住了门口。三间屋是同一个地方的三天。"
+    level == ORCHARD && planted && robotEra != PAST -> "横枝卡住了门。昨天的树苗还很小，拔苗会改变金果。"
     level == LIGHT -> "轻捏转向，拖动换位。沿着光束找断点。"
     level == GEAR && robotEra == PRESENT && this[PRESENT].jug.site == LOAD && !this[PRESENT].jug.wet ->
         "篮子动了一下，又升了回去。"
@@ -101,7 +105,8 @@ internal fun RelayWorld.describe(id: Piece, day: Era): String {
     return when {
         id.mirror -> "${day.label} · $name　轻捏转向，长捏选中或拖动"
         id.switch -> "${day.label} · $name　轻捏或拨动"
-        id == SEED -> "${day.label} · 树苗　捏住可以移栽"
+        id == SEED && planted -> "昨天 · 树苗　轻捏或拉出花盆即可拔起"
+        id == SEED -> "昨天 · 树苗　轻捏种回花盆"
         finale && obj.frozen -> "冰把齿轮冻在了铜板上"
         else -> "${day.label} · $name　捏住拖动"
     }

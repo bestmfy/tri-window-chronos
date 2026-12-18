@@ -3,6 +3,7 @@ package com.spaceapp.triwindowchronos.content
 import com.pico.spatial.core.math.Vector3
 import com.spaceapp.triwindowchronos.Era
 import com.spaceapp.triwindowchronos.SoundCue
+import com.spaceapp.triwindowchronos.Site
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -22,7 +23,15 @@ internal enum class Toy(val label: String, val play: String, val height: Float, 
     WHEEL("小齿轮", "向左或右一拨，看它转多久", 0.056f, 0.056f, 0.93f, SoundCue.WOBBLE),
 }
 
-internal data class ToySeat(val era: Era, val toy: Toy, val x: Float, val hanging: Boolean = false, val z: Float = StageGeometry.TRAY_Z)
+internal data class ToySeat(
+    val era: Era,
+    val toy: Toy,
+    val x: Float,
+    val hanging: Boolean = false,
+    val z: Float = StageGeometry.TRAY_Z,
+    val bowl: Site? = null,
+    val window: Boolean = false,
+)
 internal data class ToyPose(val centre: Vector3, val scale: Float, val pitch: Float, val yaw: Float)
 
 /** One-hand toy behaviour, independent of the scene, world, and frame rate. */

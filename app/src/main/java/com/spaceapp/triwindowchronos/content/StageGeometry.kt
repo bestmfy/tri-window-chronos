@@ -45,8 +45,8 @@ internal object StageGeometry {
     }
     private val cp = cos(TABLE_PITCH * PI.toFloat() / 180f)
     private val sp = sin(TABLE_PITCH * PI.toFloat() / 180f)
-    val VAULT_POS = Vector3(-.41f,-.300f,.129f)
-    private val WING_VAULT = Vector3(-.507f,-.323f,.119f)
+    val VAULT_POS = Vector3(-.374f,-.300f,.223f)
+    private val WING_VAULT = Vector3(-.487f,-.323f,.192f)
     fun vaultPos(level: RelayLevel) = if (level == HUB) WING_VAULT else VAULT_POS
     fun vaultItemPos(level: RelayLevel) = vaultPos(level).let { Vector3(it.x,it.y+.077f,it.z) }
     fun ramp(t: Float): Float = t.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
@@ -142,6 +142,12 @@ internal object StageGeometry {
         if (screenDist(from,to)<=radius*1.20f && remaining>=screenDist(hand,from)) return false
         return touchesDepth(from,hand,to,radius)
     }
+
+    /** The pot, not the tiny receiving saucer, is the reference for a pull.
+     * The root must clear the rim. A stationary pinch is handled separately.
+     * Keep the vault out of this gesture: plants cannot travel through it. */
+    fun uprooted(from: Vector3, hand: Vector3, room: EraAnimState): Boolean =
+        !isVaultDrop(hand) && dist(from,hand) >= .029f * room.scale
 
     fun isVaultDrop(stagePos: Vector3, level: RelayLevel = ORCHARD): Boolean {
         val v = vaultPos(level)
@@ -239,10 +245,44 @@ internal object StageGeometry {
     }
 
     const val SHELF_Y = -0.304f
-    const val SHELF_Z = 0.192f
-    const val SHELF_X = 0.354f
+    const val SHELF_Z = 0.234f
+    const val SHELF_X = 0.388f
     private const val PEG = 0.073f
     fun pegX(i: Int) = SHELF_X + if (i == 0) -PEG else PEG
+    private val sideTable = Vector3(SHELF_X,SHELF_Y,SHELF_Z)
+    private val wingTable = Vector3(.505f,-.438f,.193f)
+    fun trayOrigin(level: RelayLevel) = if (level == HUB) wingTable else sideTable
+    fun trayScale(level: RelayLevel) = if (level == HUB) .84f else 1f
+    fun trayItemScale(level: RelayLevel) = 1.28f * trayScale(level)
+    fun trayHitSize(level: RelayLevel) = trayScale(level).let { Vector3(.131f*it,.084f*it,.124f*it) }
+    fun trayCentre(i: Int, level: RelayLevel = ORCHARD): Vector3 {
+        val p = trayOrigin(level)
+        val k = trayScale(level)
+        return Vector3(p.x + (pegX(i)-SHELF_X)*k,p.y+.035f*k,p.z)
+    }
+    fun trayPoint(i: Int, id: Piece, level: RelayLevel = ORCHARD): Vector3 {
+        val height = when (id) {
+            Piece.SEED -> .277f * UNIT
+            Piece.APPLE -> .259f * UNIT
+            Piece.JUG -> .333f * UNIT
+            Piece.COG -> .345f * UNIT
+            else -> .023f
+        }
+        val p = trayCentre(i,level)
+        return Vector3(p.x,trayOrigin(level).y + height*trayItemScale(level),p.z)
+    }
+
+    /** A ray may have zero depth travel. The shelf is below the room handles.
+     * A tiny movement of an already parked grip must remain a pinch. */
+    fun trayTarget(hand: Vector3, from: Vector3, current: Int? = null, level: RelayLevel = ORCHARD): Int? {
+        val origin = trayOrigin(level)
+        val k = trayScale(level)
+        if (abs(hand.x-origin.x) > .153f*k || (hand.y-origin.y)/k !in -.033f.. .113f) return null
+        val i = if (hand.x < origin.x) 0 else 1
+        if (current == i && dist(from,hand) < .017f) return null
+        return i.takeIf { touchesDepth(from,hand,trayCentre(i,level),.098f) }
+    }
+
     fun displayScale(toy: Toy) = toy.scale * 1.93f
     fun displayPose(toy: Toy, i: Int): ToyPose {
         val scale = displayScale(toy)
@@ -251,10 +291,83 @@ internal object StageGeometry {
 
     fun roomToyPosition(seat: Toy) = TRAY_Y + seat.height * seat.scale * 0.5f
     fun seatPose(seat: ToySeat, room: EraAnimState): ToyPose {
+        if (seat.window) {
+            val scale = minOf(seat.toy.scale,.035f / seat.toy.width)
+            val p = Vector3(seat.x,windowY + seat.toy.height*scale*.5f,windowZ)
+            return ToyPose(localToStage(room,p),room.scale*scale,TABLE_PITCH,room.yaw)
+        }
         val local = if (seat.hanging)
             Vector3(seat.x, HOOK_Y - seat.toy.height * seat.toy.scale * 0.5f, HOOK_Z)
         else Vector3(seat.x, roomToyPosition(seat.toy), seat.z)
         return ToyPose(localToStage(room, local), room.scale * seat.toy.scale, TABLE_PITCH, room.yaw)
+    }
+
+    /** The front rail is continuous in x. Keep the hand's x unless a neighbour,
+     * the well or a handle needs that space. Reserved home positions allow an
+     * occupied display to send a toy back without pushing it through another toy. */
+    const val RAIL_WIDTH = .304f
+    const val windowY = .174f
+    const val windowZ = .018f
+    const val windowX = .014f
+    private fun clearance(toy: Toy) = toyHitSize(toy).x*toy.scale*.5f + .002f
+
+    fun ledge(level: RelayLevel, home: ToySeat, day: Era, room: EraAnimState, hand: Vector3,
+              occupied: List<ToySeat>): ToySeat? {
+        val radius = clearance(home.toy)
+        val limit = RAIL_WIDTH/2 - radius
+        val x = stageToLocal(room,hand).x.coerceIn(-limit,limit)
+        val avoid = (occupied + toys(level,day).filter { it != home })
+            .filter { it.era==day && it.bowl==null && !it.window }
+            .map { it.x to (radius+clearance(it.toy)) }
+            .toMutableList()
+        if (level==SNOW) avoid += 0f to (.077f+radius)
+        val candidates = mutableListOf(x,-limit,limit)
+        for ((p,r) in avoid) {
+            candidates += p-r
+            candidates += p+r
+        }
+        val best = candidates.filter { test ->
+            abs(test) <= limit && avoid.none { (p,r) -> abs(test-p)+.00001f < r }
+        }.minByOrNull { abs(it-x) } ?: return null
+        return ToySeat(day,home.toy,best)
+    }
+
+    /** Actual hanging baskets can hold a small toy. They cannot bear two
+     * objects at once. A puzzle weight replaces the lighter toy. */
+    fun bowlFree(w: RelayWorld, day: Era, site: Site): Boolean = when (site) {
+        BASKET -> w.level==ORCHARD && w[day].fruit.site!=BASKET
+        LOAD -> w.level==GEAR && day==PRESENT && w[day].jug.site!=LOAD
+        else -> false
+    }
+
+    fun toyRest(w: RelayWorld, home: ToySeat, day: Era, room: EraAnimState, hand: Vector3,
+                occupied: List<ToySeat>): ToySeat? {
+        val bowl = mechanismAt(w,day,room,hand)
+        if (bowl != null && bowlFree(w,day,bowl) && occupied.none { it.era==day && it.bowl==bowl }) {
+            val point = point(w,day,bowl)
+            return ToySeat(day,home.toy,point.x,z=point.z,bowl=bowl)
+        }
+        if (home.hanging && day==home.era && screenDist(hand,seatPose(home,room).centre)<.036f*room.scale)
+            return home
+        // In the snow study the centre of the lower ledge is a working drain.
+        // There is a second actual sill between the flower pot and the jug.
+        val lower = ledge(w.level,home,day,room,hand,occupied)
+        if (w.level==SNOW && occupied.none { it.era==day && it.window }) {
+            val local = stageToLocal(room,hand)
+            if (lower==null || abs(local.x)<.082f || local.y>.123f) {
+                return ToySeat(day,home.toy,local.x.coerceIn(.008f,.020f),z=windowZ,window=true)
+            }
+        }
+        return lower
+    }
+
+    fun restingPose(w: RelayWorld, seat: ToySeat, room: EraAnimState): ToyPose {
+        val bowl = seat.bowl ?: return seatPose(seat,room)
+        val p = point(w,seat.era,bowl)
+        val scale = minOf(seat.toy.scale,.038f / seat.toy.width)
+        val bottom = p.y - if (bowl==BASKET) .023f else .026f
+        val local = Vector3(p.x,bottom+seat.toy.height*scale*.5f,p.z)
+        return ToyPose(localToStage(room,local),room.scale*scale,TABLE_PITCH,room.yaw)
     }
 
     /** The occupied peg can be replaced explicitly. A loose toss uses a free peg first. */
@@ -316,6 +429,14 @@ internal object StageGeometry {
         if (pull > TOY_LIFT_DISTANCE) null else vaultDestination(hand, rooms)
 
 
+    /** A lateral carry into another house wins over incidental controller depth.
+     * Pulling straight out in front of the original toy still picks a free display. */
+    fun toyDropRoom(hand: Vector3, rooms: Map<Era,EraAnimState>, pull: Float, start: Vector3): Era? {
+        if (trayTarget(hand,start)!=null) return null
+        return if (screenDist(hand,start) > .082f) vaultDestination(hand,rooms)
+            else toyDestination(hand,rooms,pull)
+    }
+
     fun mechanismAt(w: RelayWorld, day: Era, room: EraAnimState, hand: Vector3): Site? =
         listOf(BASKET, LOAD, POT, WELL, AXLE).filter { slot ->
             SeasonMechanisms.controls(w.level,day).any { slot in SeasonMechanisms.sites(w.level, day, it) }
@@ -351,12 +472,15 @@ internal object StageGeometry {
         if (!w.loaded(r) || w.finale && w.grown) return .08f
         if (w.robotEra == FUTURE || w.won) return 1f
         if (w.robotEra == PAST) return .18f
-        val f = if (w.finale) ramp(between(w.robotWalkMs,Clockhouse.BOARD_LIFT_MS,Clockhouse.LIFT_TOP_MS))
-            else CabinPath.progress(w,PRESENT)
-        return .18f+.82f*f
+        if (w.finale) return .18f + .82f*ramp(between(w.robotWalkMs,Clockhouse.BOARD_LIFT_MS,Clockhouse.LIFT_TOP_MS))
+        // The loaded basket first drops to the catch while the car remains flush
+        // with the entry. The second stroke is coupled to the travelling platform.
+        val taut = ramp(between(w.robotWalkMs, 0, Clockhouse.TENSION_END))
+        return .18f + .25f*taut + .57f*CabinPath.progress(w,PRESENT)
     }
     fun millAngle(w: RelayWorld, day: Era):Float =
         if (w.finale) counterStroke(w)*297f
+        else if (day==PRESENT && w.loaded(w[PRESENT])) counterStroke(w)*304f
         else (CabinPath.lift(w,day)-entry(GEAR,day))*304f/LIFT_TRAVEL
 
     // All plumbing and water drops use the same points. The last segment is a free fall
@@ -393,6 +517,8 @@ internal object StageGeometry {
     fun point(w:RelayWorld,day:Era,site:Site):Vector3 {
         val final = w.finale
         return when(site) {
+            GOLD_REST -> pt(-1.543f,3.402f,.410f)
+            BLUE_REST -> pt(1.543f,3.402f,.410f)
             POT -> pt(-1.233f,2.913f,.072f)
             DISH -> pt(-.680f,2.530f,.065f)
             TREE -> when {
@@ -449,7 +575,7 @@ internal object StageGeometry {
         Piece.BRASS,Piece.GLASS -> Vector3(.054f,.052f,.040f)
         Piece.WHEEL -> Vector3(.076f,.092f,.058f)
         Piece.COG -> Vector3(.061f,.062f,.049f)
-        Piece.SEED -> Vector3(.045f,.057f,.044f)
+        Piece.SEED -> Vector3(.069f,.088f,.061f)
         Piece.BOARD -> Vector3(.071f,.040f,.043f)
         else -> Vector3(.052f,.056f,.053f)
     }

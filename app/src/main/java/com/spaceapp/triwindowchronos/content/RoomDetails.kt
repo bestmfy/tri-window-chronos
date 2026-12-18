@@ -51,7 +51,7 @@ internal fun CabinScene.wheel(p: Entity, x: Float, y: Float, z: Float, r: Float,
     }
 
 /** Brass inlay on the drawer rim. Local line segments remain legible from oblique viewpoints. */
-private fun CabinScene.datePlate(parent: Entity, day: Era, y: Float, z: Float) = with(parent) {
+internal fun CabinScene.datePlate(parent: Entity, day: Era, y: Float, z: Float) = with(parent) {
     val base = group(0f,y,z).apply { size(.81f) }
     val gold = Color4(1f,.861f,.577f,1f)
     fun glyph(x: Float, vararg strokes: String) {
@@ -90,7 +90,19 @@ internal class RoomDetails(private val a: CabinScene) {
 
     suspend fun shell(root: Entity,day: Era,level: RelayLevel):Assembly = with(a) {
         val room = joinery.house(root,level,day)
-        datePlate(root,day,.297f*g.UNIT,1.862f*g.UNIT)
+        if (level.isMainRoom && level!=SNOW) {
+            // The sill is deep enough to support toys all along its edge.
+            root.box(0f,g.TRAY_Y-.006f,g.TRAY_Z-.002f,g.RAIL_WIDTH,.010f,.061f,timber)
+            root.box(0f,g.TRAY_Y-.005f,g.TRAY_Z+.029f,g.RAIL_WIDTH,.003f,.002f,brassConduit)
+            root.box(0f,.024f,.188f,.078f,.025f,.010f,midnight)
+            datePlate(root,day,.024f,.191f)
+        } else {
+            datePlate(root,day,.297f*g.UNIT,1.862f*g.UNIT)
+        }
+        if (level==SNOW) {
+            root.box(g.windowX,g.windowY-.005f,g.windowZ-.002f,.065f,.009f,.052f,timber)
+            root.box(g.windowX,g.windowY-.003f,g.windowZ+.025f,.065f,.004f,.003f,brassConduit)
+        }
         for (seat in g.toys(level,day)) {
             if (seat.hanging) {
                 root.box(seat.x,g.HOOK_Y,1.82f*g.UNIT,.005f,.005f,.037f,brassConduit)

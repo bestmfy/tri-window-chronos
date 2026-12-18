@@ -42,11 +42,12 @@ enum class Site(val title: String) {
     BASKET("绳篮"), DRAIN("排水口"), SHELF("果碟"), STAND("壶座"),
     LOAD("配重篮"), DRIP("炉边滴槽"), WELL("水井"), RACK("齿轮架"), FIRE("炉排"), AXLE("空轴"),
     PRESS(""), SPIN("转镜"), NW("左上"), N("上中"), NE("右上"),
-    W("左中"), M("正中"), E("右中"), SW("左下"), S("下中"), SE("右下");
+    W("左中"), M("正中"), E("右中"), SW("左下"), S("下中"), SE("右下"),
+    GOLD_REST("金镜托"), BLUE_REST("蓝镜托");
 
-    val socket get() = ordinal - NW.ordinal
+    val socket get() = if (ordinal in NW.ordinal..SE.ordinal) ordinal - NW.ordinal else -1
     companion object {
-        val sockets = entries.drop(NW.ordinal)
+        val sockets = entries.subList(NW.ordinal,SE.ordinal + 1)
         fun socket(i: Int) = sockets[i]
     }
 }
@@ -63,7 +64,13 @@ data class Item(val site: Site, val form: Form = Form.DRY) {
         frozen -> "冰封的齿轮"
         else -> id.title
     }
-    companion object { val missing = Item(Site.AWAY) }
+    companion object {
+        val missing = Item(Site.AWAY)
+        // The only seed has no upstream copy. Like items stored in a room it must
+        // keep its identity when the renderer queries it again on the next frame.
+        internal val plantedSeed = Item(Site.POT)
+        internal val liftedSeed = Item(Site.DISH)
+    }
 }
 
 data class RelayVaulted(val id: Piece, val item: Item, val sourceEra: Era)
@@ -104,6 +111,8 @@ data class RelayCommand(val era: Era, val id: Piece, val target: Site, val unbox
         return when {
             stores -> "把${day}的${name}放进紫色保管箱"
             unbox -> "把箱里的${name}放到${day}的${target.title}"
+            id == Piece.SEED && target == Site.DISH -> "轻捏昨天的树苗，或把它拔出花盆"
+            id == Piece.SEED -> "轻捏树苗，种回昨天的花盆"
             target == Site.SPIN -> "轻捏${day}的$name，转动九十度"
             id.switch -> "轻捏${day}的$name"
             target == Site.WELL -> "把${day}的水倒进水井"
@@ -136,7 +145,7 @@ data class RelayWorld(
     operator fun get(day: Era) = rooms[day.ordinal]
     fun item(id: Piece, day: Era) = when {
         id == Piece.SEED && level == RelayLevel.ORCHARD && day == Era.PAST ->
-            Item(if (planted) Site.POT else Site.DISH)
+            if (planted) Item.plantedSeed else Item.liftedSeed
         else -> get(day).get(id)
     }
 

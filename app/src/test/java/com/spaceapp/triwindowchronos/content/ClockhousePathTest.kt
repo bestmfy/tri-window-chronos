@@ -63,6 +63,31 @@ class ClockhousePathTest {
         }
     }
 
+    @Test fun theCounterweightDescendsBeforeBoardingAndTheCarDocksBeforeDeparture() {
+        val rooms = layout(GEAR,PRESENT,1f)
+        val world = machine.start(GEAR).copy(robotEra=PRESENT,wound=true)
+            .edit(PRESENT) { it.copy(jug=Item(Site.LOAD,Form.FULL)) }
+        fun at(ms: Long) = world.copy(robotWalkMs=ms)
+        val start = CabinPath.feet(world,rooms)
+        val catch = g.loadPoint(at(Clockhouse.TENSION_END)).y
+        assertTrue(g.loadPoint(world).y - catch > .010f)
+        assertTrue(g.loadPoint(at(Clockhouse.RIDE_END)).y < catch)
+        for (ms in 0L..Clockhouse.BOARD_START step 10) {
+            val pose = CabinPath.feet(at(ms),rooms)
+            assertFalse(pose.stepping)
+            near(start.point,pose.point)
+        }
+        for (ms in Clockhouse.TENSION_END..Clockhouse.RIDE_START step 10) {
+            assertEquals(catch,g.loadPoint(at(ms)).y,1e-6f)
+            assertEquals(g.entry(GEAR,PRESENT),CabinPath.lift(at(ms),PRESENT),1e-6f)
+        }
+        for (day in Era.entries) for (ms in Clockhouse.RIDE_END..Clockhouse.STEP_OFF step 10) {
+            val w = at(ms).copy(robotEra=day)
+            assertFalse(CabinPath.feet(w,rooms).stepping)
+            assertEquals(g.exit(GEAR,day),CabinPath.lift(w,day),1e-6f)
+        }
+    }
+
     @Test fun clockSwingIsBoundedAndTheVaultAndTheUpperSocketsStayAccessible() {
         assertEquals(h.MAX_ANGLE,g.swingAngle(0f,5f),.0001f)
         assertEquals(-h.MAX_ANGLE,g.swingAngle(4f,-8f),.0001f)

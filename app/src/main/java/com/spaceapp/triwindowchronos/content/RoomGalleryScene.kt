@@ -67,12 +67,12 @@ internal fun RoomGalleryViewport(
         onDispose { gallery.destroy() }
     }
 
-    LaunchedEffect(gallery, session.stagePaused) {
-        if (session.stagePaused) gallery.cancelDrag()
+    LaunchedEffect(gallery, session.inputPaused) {
+        if (session.inputPaused) gallery.cancelDrag()
     }
 
-    LaunchedEffect(gallery, session.sceneReady, session.stagePaused) {
-        runStageClock(visible = { session.sceneReady && !session.stagePaused }) { elapsed ->
+    LaunchedEffect(gallery, session.sceneReady, session.inputPaused) {
+        runStageClock(visible = { session.sceneReady && !session.inputPaused }) { elapsed ->
             gallery.tick(elapsed / 1000f, session.collectedRooms, session.assembledRooms)
         }
     }
@@ -332,7 +332,7 @@ private class RoomGalleryScene(
     private fun isCore(hit: Entity?) = hit != null && hit == finaleCoreCrystal && session.finaleShowcaseUnlocked
 
     fun updateHover(hitEntity: Entity?, collected: Set<RelayLevel>, assembled: Set<RelayLevel>) {
-        if (draggingPiece != null) return
+        if (session.inputPaused || draggingPiece != null) return
         if (isCore(hitEntity)) {
             hoveredPiece = null
             session.hoveredLabel = "轻捏晶核，展开终极试炼。"
@@ -352,24 +352,23 @@ private class RoomGalleryScene(
     }
 
     fun handleTap(hitEntity: Entity?, session: ChronosSession) {
-        if (session.stageMode != StageMode.ROOM_GALLERY) return
+        if (session.inputPaused || session.stageMode != StageMode.ROOM_GALLERY) return
         if (isCore(hitEntity)) {
             session.startFinale()
             return
         }
         val rig = hitEntity?.let { pieceByEntity[it] } ?: return
-        session.touchStage()
         if (rig.level in session.collectedRooms && rig.level !in session.assembledRooms) {
             session.snapRoomIntoJigsaw(rig.level)
         }
     }
 
     fun beginDrag(hitEntity: Entity?, collected: Set<RelayLevel>, assembled: Set<RelayLevel>) {
+        if (session.inputPaused) return
         draggingPiece = null
         touchingCore = isCore(hitEntity)
         totalDragDist = 0f
         val rig = hitEntity?.let { pieceByEntity[it] } ?: return
-        session.touchStage()
         if (rig.level !in collected || rig.level in assembled) return
         draggingPiece = rig
         dragPos = rig.curPos
@@ -386,6 +385,7 @@ private class RoomGalleryScene(
     }
 
     fun endDrag(session: ChronosSession) {
+        if (session.inputPaused) return cancelDrag()
         if (touchingCore) {
             touchingCore = false
             if (session.stageMode == StageMode.ROOM_GALLERY) session.startFinale()

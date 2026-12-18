@@ -88,8 +88,8 @@ internal fun UnifiedChronosViewport(
         scene.ensureLevelLoaded(world.level)
     }
 
-    LaunchedEffect(scene, session.stagePaused) {
-        if (session.stagePaused) scene.cancelInteraction()
+    LaunchedEffect(scene, session.inputPaused) {
+        if (session.inputPaused) scene.cancelInteraction()
     }
 
     LaunchedEffect(scene, session.help) {
@@ -100,8 +100,8 @@ internal fun UnifiedChronosViewport(
         scene.refreshRun()
     }
 
-    LaunchedEffect(scene, session.runId, session.stageReady, session.stagePaused) {
-        runStageClock(visible = { session.stageReady && !session.stagePaused }) { elapsed ->
+    LaunchedEffect(scene, session.runId, session.stageReady, session.inputPaused) {
+        runStageClock(visible = { session.stageReady && !session.inputPaused }) { elapsed ->
             session.tick(elapsed)
             scene.tick(elapsed / 1000f, session.world, session.activeEra, session.focusZoomMultiplier)
         }
@@ -130,7 +130,7 @@ internal fun UnifiedChronosViewport(
                 .depth(depth)
                 .pointerInput(context, scene) {
                     detectSpatialPointerEvent(context, TargetEntity.any()) { pointers ->
-                        scene.updateGazeHover(pointers.firstOrNull()?.targetedEntity, session.world, session.activeEra)
+                        scene.updateGazeHover(pointers.firstOrNull()?.targetedEntity, session.world)
                         false
                     }
                 }
@@ -193,6 +193,9 @@ private class UnifiedStageScene(
     private var tower: ClockhouseScene? = null
     private var toys: ToyPlayground? = null
     private var cast: CabinCast? = null
+    private val bench = Workbench()
+    private val traySeats = mutableMapOf<Entity,Int>()
+    private var trayPreview: TrayMove? = null
     private var gaze: Entity? = null
     private var chosen: Entity? = null
     private var regrip = false
@@ -201,7 +204,6 @@ private class UnifiedStageScene(
     private val hitShapes = mutableListOf<ShapeResource>()
     private val grips = mutableMapOf<Entity,Pick>()
     private val seats = mutableMapOf<Entity,Seat>()
-    private val roofs = mutableMapOf<Entity,Era>()
     private val rooms = mutableMapOf<Era,EraAnimState>()
     private val cabins = mutableMapOf<Era,Entity>()
     private var scale = 1f
@@ -209,7 +211,6 @@ private class UnifiedStageScene(
     private var awaitingBounds = false
     private var clock = 0f
     private val activeRings = mutableMapOf<Era,Entity>()
-    private val roofRings = mutableMapOf<Era,Entity>()
     private var underPointer: Entity? = null
     private var loss: Pick? = null
     private var hovered: Pick? = null
@@ -294,10 +295,6 @@ private class UnifiedStageScene(
                         it.transform.setScaleVector(Vector3(1f,1f,.73f))
                         activeRings[d]=it
                     }
-                    room.placeGlb("stage_aura_cyan.glb",0f,-.001f,g.TRAY_Z*.24f,1.02f)?.let { roofRings[d]=it }
-                    val ridge = room.group(0f,g.ROOF_Y,g.ROOF_Z)
-                    ridge.attachHitbox(g.ROOF_SIZE,false)
-                    roofs[ridge] = d
                 }
                 session.preparedParts = d.ordinal+1
             }
@@ -307,13 +304,19 @@ private class UnifiedStageScene(
                 house.build(stage,cabins)
                 if (!current()) return
                 house.core.attachHitbox(g.CLOCK_GRIP,true)
-            } else {
-                val play = ToyPlayground(this,session,rooms,mechanical::bounce)
-                toys = play
-                play.build(stage,level) { e,s -> e.attachHitbox(s,true) }
-                if (!current()) return
             }
-            val actors = CabinCast(this,rooms)
+            val play = ToyPlayground(this,session,rooms,bench,mechanical::bounce)
+            toys = play
+            play.build(stage,level) { e,s -> e.attachHitbox(s,true) }
+            for (i in 0..1) {
+                val e = stage.group(0f,0f,0f)
+                e.at(g.trayCentre(i,level))
+                e.attachHitbox(g.trayHitSize(level),false)
+                e.enabled = false
+                traySeats[e] = i
+            }
+            if (!current()) return
+            val actors = CabinCast(this,rooms,bench)
             cast = actors
             actors.build(stage,world,::bind)
             if (!current()) return
@@ -351,7 +354,8 @@ private class UnifiedStageScene(
 
     fun refreshRun() {
         cancelInteraction()
-        // ToyPlayground consumes the shelf recall exactly once, even across undo.
+        // Undo restores a neutral rest, never a second physical copy.
+        bench.clear()
         workshop?.reset()
         tower?.reset()
         cast?.reset()
@@ -380,9 +384,9 @@ private class UnifiedStageScene(
         rooms.clear()
         grips.clear()
         seats.clear()
-        roofs.clear()
+        bench.clear()
+        traySeats.clear()
         activeRings.clear()
-        roofRings.clear()
         hitShapes.forEach { runCatching { it.close() } }
         hitShapes.clear()
     }
@@ -467,22 +471,15 @@ private class UnifiedStageScene(
             session.hoveredLabel = null
             lastRooms = w.rooms
         }
+        bench.reconcile(w)
         workshop?.tick(w,dt,clock)
         tower?.tick(w,dt,clock,session.homecomingMs)
-        cast?.tick(w,dt,clock,session.homecomingMs,held,hand)
         toys?.tick(dt,clock)
-        val look = if (pinched==null) roofs[underPointer] else null
-        for ((d,ring) in activeRings) ring.enabled = !w.won && d == active && look!=d
-        for ((d,ring) in roofRings) {
-            ring.enabled = !w.won && d == look
-            if (ring.enabled) {
-                val k=1.01f+.027f*sin(clock*4.5f)
-                ring.transform.setScaleVector(Vector3(k,1f,.73f*k))
-            }
-        }
+        cast?.tick(w,dt,clock,session.homecomingMs,held,hand)
+        for ((d,ring) in activeRings) ring.enabled = !w.won && d == active
         val picked = held ?: selected
         val focus = loss ?: hovered?.takeIf { it!=picked && held==null && preview==null }
-        val step = if (session.hintVisible && held == null && selected == null) session.hint?.command else null
+        val step = if (session.hintVisible && toys?.dragging!=true && held == null && selected == null) session.hint?.command else null
         val pulse = .090f+sin(clock*5f)*.009f
         fun centre(pick: Pick) = cast?.rendered(pick) ?: PropDrop.source(w,pick,rooms)
         fun sizeOf(pick: Pick?) = pulse * (pick?.day?.let { rooms[it]?.scale } ?: 1.21f) *
@@ -504,7 +501,8 @@ private class UnifiedStageScene(
         }
         val start = step?.let { Pick(it.source,it.id) }
         hintSource.light(start?.let(::centre),sizeOf(start))
-        val aim = preview?.point ?: step?.takeUnless { it.id.switch || it.target == Site.SPIN }
+        val aim = toys?.preview ?: trayPreview?.let { g.trayPoint(it.slot,it.local.id,w.level) }
+            ?: preview?.point ?: step?.takeUnless { it.id.switch || it.target == Site.SPIN }
             ?.let { PropDrop.aim(w,it,rooms) }
         val to = preview?.command ?: step
         target.light(aim,if (to?.stores == true) .144f else if (to?.id?.mirror == true) pulse*.63f else pulse)
@@ -513,6 +511,7 @@ private class UnifiedStageScene(
     private fun choose(w: RelayWorld, pick: Pick?) {
         selected = pick
         preview = null
+        trayPreview = null
         loss = null
         showSeats(w)
         session.dragInstruction = if (pick == null) null else
@@ -521,12 +520,15 @@ private class UnifiedStageScene(
 
     private fun showSeats(w: RelayWorld) {
         val pick = selected
+        for ((entity,i) in traySeats) {
+            entity.enabled = pick != null && bench.slot(pick)!=i && !(w.finale && pick.id.mirror)
+        }
         for ((entity,seat) in seats) {
             val command = pick?.let { PropDrop.command(it,seat) }
             val active = command != null && when {
                 command.stores -> command.id.portable && !(w.finale && command.id.mirror)
                 command.target !in SeasonMechanisms.sites(w.level,command.era,command.id) -> false
-                else -> command.unbox || w.item(command.id,command.era).site != command.target
+                else -> command.unbox || bench.isReturn(command) || w.item(command.id,command.era).site != command.target
             }
             entity.enabled = active
             if (active) {
@@ -539,13 +541,12 @@ private class UnifiedStageScene(
     private fun label(w: RelayWorld, pick: Pick): String =
         (pick.day?.let { w.item(pick.id,it) } ?: w.vault?.item)?.label(pick.id) ?: pick.id.title
 
-    private fun available() = session.stageReady && mounted == session.world.level && !session.stagePaused
+    private fun available() = session.stageReady && mounted == session.world.level && !session.inputPaused
 
-    fun updateGazeHover(hit: Entity?, w: RelayWorld, active: Era) {
+    fun updateGazeHover(hit: Entity?, w: RelayWorld) {
         if (!available() || pinched != null || w.won) return
         val pick = grips[hit]
-        val seat = seats[hit]
-        val roof = roofs[hit]
+        val seat = seats[hit] ?: toys?.bowl(hit)
         underPointer = hit
         hovered = pick
         val carrying = selected
@@ -554,14 +555,16 @@ private class UnifiedStageScene(
                 ?.let { Seat(it,w.item(pick.id,it).site) }
             val cmd = socket?.let { PropDrop.command(carrying,it) }
             val landing = cmd?.let { Landing(it,PropDrop.aim(w,it,rooms),0f) }
-            indicate(w,carrying,landing,holding=false)
+            val peg = traySeats[hit] ?: toys?.peg(hit)
+            if (peg!=null) indicateTray(w,carrying,peg,false)
+            else indicate(w,carrying,landing,holding=false)
         }
         session.hoveredLabel = when {
+            pick?.day != null && bench.slot(pick)!=null -> if (pick.id==Piece.SEED) "昨天 · 树苗　轻捏种回花盆"
+                else "右架 · ${pick.day.label}的${label(w,pick)}　拖回原屋或紫箱"
             pick?.day != null -> w.describe(pick.id,pick.day)
             pick != null -> "保管箱 · ${label(w,pick)}　捏住拖到另一间屋"
             seat != null && selected != null -> seat.site.title
-            roof != null -> if (roof==active && session.focusZoomMultiplier>1.01f) "轻捏屋顶，看全景"
-                else "轻捏屋顶，放大${roof.label}"
             hit != null && hit == tower?.core -> "钟摆 · 捏住左右摇动"
             else -> toys?.hover(hit)
         }
@@ -570,7 +573,6 @@ private class UnifiedStageScene(
     fun beginInteraction(hit: Entity?, session: ChronosSession) {
         if (hit == null || !available()) return
         if (pinched != null) cancelInteraction()
-        session.touchStage()
         session.hoveredLabel = null
         regrip = false
         pressed = SystemClock.uptimeMillis()
@@ -580,6 +582,7 @@ private class UnifiedStageScene(
             tower?.grip()
             return
         }
+        if (selected!=null && (toys?.bowl(hit)!=null || toys?.peg(hit)!=null)) return
         if (toys?.start(hit) == true) {
             if (selected != null) choose(session.world,null)
             return
@@ -616,24 +619,69 @@ private class UnifiedStageScene(
         val pick = held ?: return
         val p = g.dragProp(hand ?: return,change,w.level,session.focusZoomMultiplier)
         hand = p
-        val landing = PropDrop.find(w,pick,rooms,p)
-        indicate(w,pick,landing,holding=true)
+        val peg = trayTarget(w,pick,p)
+        if (peg!=null) indicateTray(w,pick,peg,true)
+        else indicate(w,pick,PropDrop.find(w,pick,rooms,p,bench.slot(pick)),holding=true)
+    }
+
+    private fun trayTarget(w: RelayWorld, pick: Pick, p: Vector3): Int? {
+        if (w.finale && pick.id.mirror) return null
+        val current = bench.slot(pick)
+        val from = current?.let { g.trayPoint(it,pick.id,w.level) } ?: PropDrop.source(w,pick,rooms)
+        return g.trayTarget(p,from,current,w.level)
+    }
+
+    private fun trayPlan(w: RelayWorld, pick: Pick, i: Int) =
+        bench.plan(w,pick,i) { toys?.hasToy(it)==true }
+
+    private fun trayBlocked(w: RelayWorld) = if (w.onMove) "小人停稳后才能整理右架。" else "右架已满，先拿走一件。"
+
+    private fun indicateTray(w: RelayWorld, pick: Pick, i: Int, holding: Boolean) {
+        val move = trayPlan(w,pick,i)
+        val result = move?.command?.let(session::preview)
+        trayPreview = move?.takeIf { result?.accepted != false }
+        preview = null
+        loss = null
+        val action = if (holding) "松手" else "轻捏"
+        session.dragInstruction = when {
+            move == null -> trayBlocked(w)
+            result?.accepted == false -> result.message ?: "这里放不下。"
+            pick.id==Piece.SEED && w.planted && w.vault==null -> "${action}拔苗放上右架，箱外的金果会消失"
+            else -> "${action}放上右架 · 仍是${move.local.day?.label}的物件，会随过去改变"
+        }
+    }
+
+    private fun putOnTray(w: RelayWorld, pick: Pick, i: Int) {
+        choose(w,null)
+        val move = trayPlan(w,pick,i)
+        if (move==null) {
+            session.feedback(trayBlocked(w),true)
+            return
+        }
+        val command = move.command
+        if (command != null && !session.execute(command).accepted) return
+        toys?.freePeg(move.slot)
+        bench.place(session.world,move)
+        if (command==null) session.playEffect(SoundCue.KNOCK)
+        session.feedback("右架 · ${move.local.day?.label}的${label(session.world,move.local)}　只有紫箱能跨天。")
     }
 
     /** Hovering a seat and releasing a drag use the very same rule check. No glow for a rejection. */
     private fun indicate(w:RelayWorld, pick:Pick, landing:Landing?, holding:Boolean) {
         val cmd = landing?.command
-        val result = cmd?.let { session.preview(it) }
+        trayPreview = null
+        val result = cmd?.let { if (bench.isReturn(it)) RelayResult(w,true) else session.preview(it) }
         preview = landing?.takeIf { result?.accepted == true }
         val atRisk = result?.accepted==true && pick.id==Piece.SEED &&
-            w[Era.FUTURE].fruit.exists && !result.world[Era.FUTURE].fruit.exists
+            w.rooms.any { it.fruit.exists } && result.world.rooms.none { it.fruit.exists } && w.vault == null
         loss = if (atRisk) Pick(Era.FUTURE,Piece.APPLE) else null
         val name = label(w,pick)
         val action = if (holding) "松手" else "轻捏"
         session.dragInstruction = when {
             cmd==null -> if (holding) name else "已选中$name · 轻捏落点，再捏原物放回"
             result?.accepted!=true -> result?.message ?: "这里放不下$name"
-            atRisk -> "树苗移开，明天的金果也会消失。"
+            atRisk -> "${action}拔苗，箱外的金果会一同消失"
+            pick.id == Piece.SEED -> if (w.planted) "${action}拔苗，移到浅碟" else "${action}种回花盆"
             cmd.stores -> "${action}保管 · $name"
             else -> "$name　→　${cmd.era.label}的${cmd.target.title}"
         }
@@ -641,6 +689,12 @@ private class UnifiedStageScene(
 
     private fun perform(c: RelayCommand) {
         choose(session.world,null)
+        if (bench.isReturn(c)) {
+            bench.remove(Pick(c.era,c.id))
+            session.playEffect(SoundCue.KNOCK,c.era)
+            session.feedback("已放回${c.era.label}的${c.target.title}。")
+            return
+        }
         val result = session.execute(c)
         if (!result.accepted) {
             session.playEffect(SoundCue.WOBBLE,c.era)
@@ -658,8 +712,15 @@ private class UnifiedStageScene(
             else session.playEffect(SoundCue.BELL)
             return
         }
-        if (toys?.tap(hit) == true || w.won) return
         val active = selected
+        if (active!=null) {
+            val peg = traySeats[hit] ?: toys?.peg(hit)
+            if (peg!=null) return putOnTray(w,active,peg)
+            toys?.bowl(hit)?.let { seat ->
+                PropDrop.command(active,seat)?.let { return perform(it) }
+            }
+        }
+        if (toys?.tap(hit) == true || w.won) return
         val pick = grips[hit]
         if (active != null) {
             val slot = seats[hit] ?: pick?.day?.let { d ->
@@ -673,20 +734,15 @@ private class UnifiedStageScene(
             }
             if (pick == active) return
         }
-        val d = roofs[hit]
-        if (d != null) {
-            session.pressRoof(d)
-            session.playEffect(SoundCue.INTERACT,d)
-            return
-        }
         if (pick == null) return
         when {
             frozen(w,pick) -> {
                 session.feedback("齿轮冻在底座上了。")
                 session.playEffect(SoundCue.KNOCK)
             }
+            pick.id == Piece.SEED -> perform(PropDrop.transplant(w))
             pick.id.switch -> perform(RelayCommand(checkNotNull(pick.day),pick.id,Site.PRESS))
-            pick.id.mirror && pick.day != null -> perform(RelayCommand(pick.day,pick.id,Site.SPIN))
+            pick.id.mirror && pick.day != null && bench.slot(pick)==null -> perform(RelayCommand(pick.day,pick.id,Site.SPIN))
             else -> {
                 choose(w,pick)
                 session.playEffect(SoundCue.INTERACT)
@@ -703,9 +759,11 @@ private class UnifiedStageScene(
         val pick = held
         val p = hand
         val now = SystemClock.uptimeMillis()
-        val landing = if (pick != null && p != null) PropDrop.find(session.world,pick,rooms,p) else null
+        val peg = if (pick != null && p != null) trayTarget(session.world,pick,p) else null
+        val landing = if (pick != null && p != null && peg==null)
+            PropDrop.find(session.world,pick,rooms,p,bench.slot(pick)) else null
         // A highlighted socket in two-pinch mode is a tap target, never a dragged object.
-        val quick = g.quickRelease(distance,now-pressed,pick!=null && preview!=null)
+        val quick = g.quickRelease(distance,now-pressed,pick!=null && (preview!=null || trayPreview!=null))
         val putBack = regrip && quick
         regrip = false
         released = now
@@ -715,6 +773,7 @@ private class UnifiedStageScene(
         hand = null
         held = null
         preview = null
+        trayPreview = null
         loss = null
         session.dragInstruction = null
         when {
@@ -731,11 +790,13 @@ private class UnifiedStageScene(
                 else if (g.canFlick(grips[hit]?.id,distance)) tap(hit)
             }
             else -> {
-                if (landing != null) perform(landing.command)
+                if (peg != null) putOnTray(w,pick,peg)
+                else if (landing != null) perform(landing.command)
                 else {
                     val room = g.vaultDestination(p,rooms)
                     session.playEffect(SoundCue.WOBBLE,room ?: session.activeEra)
                     session.feedback(when {
+                        pick.id==Piece.SEED -> if (w.planted) "树苗不用装箱，拉出花盆或轻捏即可。" else "轻捏树苗就能种回去。"
                         pick.day != null && room != null && room != pick.day -> "跨天要先把物品放进紫色保管箱。"
                         pick.day == null -> "物品还在保管箱里。靠近落点再松手。"
                         else -> "没放稳，${label(w,pick)}回到了原处。"
@@ -749,7 +810,6 @@ private class UnifiedStageScene(
         if (hit == null || !available() || pinched != null) return
         // Some SDK builds also deliver a tap immediately after dragEnd for the same pinch.
         if (hit == previousGrip && SystemClock.uptimeMillis()-released < 135L) return
-        session.touchStage()
         tap(hit)
     }
 
@@ -763,6 +823,8 @@ private class UnifiedStageScene(
         selected = null
         loss = null
         underPointer = null
+        trayPreview = null
+        traySeats.keys.forEach { it.enabled = false }
         seats.keys.forEach { it.enabled = false }
         if (tower?.holding == true) tower?.release()
         toys?.cancel()

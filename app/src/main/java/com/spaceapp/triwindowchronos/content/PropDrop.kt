@@ -32,10 +32,20 @@ internal object PropDrop {
         return RelayCommand(day, pick.id, target.site, pick.day == null)
     }
 
-    fun find(w: RelayWorld, pick: Pick, rooms: Map<Era, EraAnimState>, hand: Vector3): Landing? {
+    /** A short pinch is the accessible equivalent of lifting the seedling. */
+    fun transplant(w: RelayWorld) = RelayCommand(Era.PAST, Piece.SEED, if (w.planted) Site.DISH else Site.POT)
+
+    fun find(w: RelayWorld, pick: Pick, rooms: Map<Era, EraAnimState>, hand: Vector3,
+             parked: Int? = null): Landing? {
         val id = pick.id
         if (id.switch) return null
-        val from = source(w,pick,rooms)
+        val from = parked?.let { g.trayPoint(it,id,w.level) } ?: source(w,pick,rooms)
+        if (id == Piece.SEED && pick.day == Era.PAST && w.planted &&
+            g.uprooted(from, hand, rooms.getValue(Era.PAST))) {
+            val command = transplant(w)
+            val dish = aim(w,command,rooms)
+            return Landing(command, dish, g.screenDist(hand,dish))
+        }
         if (pick.day != null && id.portable && g.isVaultDrop(hand, w.level) &&
             g.touchesDepth(from,hand,g.vaultItemPos(w.level),.081f)) {
             val pos = g.vaultItemPos(w.level)
@@ -45,7 +55,7 @@ internal object PropDrop {
         for ((day, room) in rooms) {
             if (pick.day != null && pick.day != day) continue
             for (site in SeasonMechanisms.sites(w.level, day, id)) {
-                if (pick.day != null && w.item(id, day).site == site) continue
+                if (pick.day != null && parked == null && w.item(id, day).site == site) continue
                 val c = RelayCommand(day, id, site, pick.day == null)
                 val point = aim(w, c, rooms)
                 val distance = g.screenDist(hand, point)

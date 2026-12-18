@@ -339,7 +339,7 @@ class ChronosProgressTest {
         game.attachStore(InMemoryProgressStore(ProgressSnapshot(audioMuted=true)))
         game.setStageVisible(true)
         game.loadedLevel=game.world.level
-        game.pressRoof(Era.FUTURE)
+        game.setFocus(Era.FUTURE)
         assertTrue(game.focusZoomMultiplier>1f)
         assertTrue(game.execute(game.hint!!.command).accepted)
         game.tick(32)

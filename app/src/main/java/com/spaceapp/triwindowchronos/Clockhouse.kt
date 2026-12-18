@@ -9,11 +9,15 @@ internal object Clockhouse {
     const val SETTLE = 720L
     const val BOARD_LIFT_MS = 3_080L
     const val LIFT_TOP_MS = 4_890L
-    const val RIDE_START = 1_520L
-    const val RIDE_END = 2_720L
+    // Take up the slack, board, ride and let the car dock before the first step off.
+    const val TENSION_END = 660L
+    const val BOARD_START = 940L
+    const val RIDE_START = 1_850L
+    const val RIDE_END = 3_050L
+    const val STEP_OFF = 3_290L
 
     fun walkMs(level: RelayLevel, day: Era) = when (level) {
-        GEAR -> 4_850L
+        GEAR -> 5_420L
         HUB -> when (day) {
             PAST -> 3_750L
             PRESENT -> 5_960L

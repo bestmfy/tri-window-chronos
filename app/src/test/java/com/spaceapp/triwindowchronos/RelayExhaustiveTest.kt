@@ -114,21 +114,22 @@ class RelayExhaustiveTest {
     @Test fun allTowerPropsAndThermalAndBeaconOutcomes() = graph(HUB)
 
     @Test fun everySingleRackAndAllFourDirectionsOfReflection() {
-        val configs = buildList {
-            add(Item.missing)
-            for (s in Site.sockets) for (f in listOf(Form.SLASH,Form.BACKSLASH)) add(Item(s,f))
-        }
         val report = RulesFingerprint("OPTICS")
         var states = 0
         for (idx in 0..4) {
             val day = if (idx<3) Era.entries[idx] else FUTURE
             val seed = machine.start(if (idx<3) LIGHT else HUB).copy(robotEra=if (idx==4) FUTURE else PAST)
             val lens = Sunlight.lens(seed,day)
-            for (a in configs) for (b in configs) {
+            fun positions(id: Piece) = SeasonMechanisms.sites(seed.level,day,id)
+            fun configs(id: Piece) = buildList {
+                add(Item.missing)
+                for (s in positions(id)) for (f in listOf(Form.SLASH,Form.BACKSLASH)) add(Item(s,f))
+            }
+            for (a in configs(BRASS)) for (b in configs(GLASS)) {
                 if (a.exists && a.site==b.site) continue
                 val r = Room(brass=a,glass=b)
                 val edges = mutableListOf<String>()
-                for (id in listOf(BRASS,GLASS)) for (to in Site.sockets + SPIN) {
+                for (id in listOf(BRASS,GLASS)) for (to in positions(id) + SPIN) {
                     val updated = Sunlight.mount(r,id,to) ?: continue
                     if (r==updated) continue
                     check(!updated.brass.exists || updated.brass.site!=updated.glass.site)
@@ -148,7 +149,7 @@ class RelayExhaustiveTest {
                 }
             }
         }
-        check(states==3_250)
+        check(states==3_730) // 3 × 405 and 2 × 325 rack configurations, each in two heat states.
         report.report()
     }
 }

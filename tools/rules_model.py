@@ -18,6 +18,7 @@ from pathlib import Path
 # the factor of five. Zero denotes a physically missing item.
 (ABSENT, BOX, POT, DISH, TREE, BASKET, DRAIN, PLATE, STAND, LOAD, DRIP,
  WELL, RACK, FIRE, AXLE, PRESS, TURN, NW, N, NE, W, M, E, SW, S, SE) = range(0, 130, 5)
+REST_GOLD, REST_BLUE = 130, 135
 DRY, WATER, ICE, SLASH, BACK = range(5)
 SEED, APPLE, JUG, COG, BRASS, GLASS, TROUGH, BOARD, WHEEL, BRAKE = range(10)
 POT_LIVE, DIVERTED, WOUND, LOWERED, THAWED = 1, 2, 4, 8, 16
@@ -71,7 +72,7 @@ RACKS = (
 
 def beam(rack, hot, a, b):
     origin, direction, goal, heat, barrier = RACKS[rack]
-    mirrors = {(q - NW) // 5: q % 5 for q in (a, b) if q}
+    mirrors = {(q - NW) // 5: q % 5 for q in (a, b) if NW <= q < REST_GOLD}
     if rack == 2 and hot:
         barrier = None
     points = [origin]
@@ -96,27 +97,39 @@ def beam(rack, hot, a, b):
 def optics():
     records = []
     count = 0
-    options = [0] + [slot + side for slot in range(NW, SE + 1, 5) for side in (SLASH, BACK)]
-    for a in options:
-        for b in options:
-            if a and a // 5 == b // 5:
-                continue
-            moves = []
-            for which, pos, mate in ((BRASS, a, b), (GLASS, b, a)):
-                if not pos:
+    for rack in range(5):
+        # Both tower mirrors are captive. A study mirror has its own rest off the beam.
+        def positions(which):
+            places = list(range(NW, SE + 1, 5))
+            if rack < 3:
+                places.append(REST_GOLD if which == BRASS else REST_BLUE)
+            return places
+
+        def options(which):
+            return [0] + [slot + side for slot in positions(which) for side in (SLASH, BACK)]
+
+        for a in options(BRASS):
+            for b in options(GLASS):
+                if a and a // 5 == b // 5:
                     continue
-                for slot in range(TURN, SE + 1, 5):
-                    if slot == pos // 5 * 5:
+                moves = []
+                for which, pos, mate in ((BRASS, a, b), (GLASS, b, a)):
+                    if not pos:
                         continue
-                    if slot == TURN:
-                        new, other = pos + (1 if pos % 5 == SLASH else -1), mate
-                    else:
-                        new = slot + pos % 5
-                        other = mate if mate // 5 != slot // 5 else pos // 5 * 5 + mate % 5
-                    pair = (new, other) if which == BRASS else (other, new)
-                    moves.append(bytes((which, slot // 5, *pair)))
-            packed = bytes([len(moves)]) + b"".join(sorted(moves))
-            for rack in range(5):
+                    for slot in [TURN] + positions(which):
+                        if slot == pos // 5 * 5:
+                            continue
+                        if slot == TURN:
+                            new, other = pos + (1 if pos % 5 == SLASH else -1), mate
+                        else:
+                            new, other = slot + pos % 5, mate
+                            if mate // 5 == slot // 5:
+                                if pos >= REST_GOLD:
+                                    continue
+                                other = pos // 5 * 5 + mate % 5
+                        pair = (new, other) if which == BRASS else (other, new)
+                        moves.append(bytes((which, slot // 5, *pair)))
+                packed = bytes([len(moves)]) + b"".join(sorted(moves))
                 for hot in (0, 1):
                     flag, path = beam(rack, hot, a, b)
                     line = bytes((rack, hot, a, b, flag, len(path)))

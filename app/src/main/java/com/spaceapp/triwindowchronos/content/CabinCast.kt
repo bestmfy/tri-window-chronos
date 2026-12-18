@@ -13,6 +13,7 @@ import kotlin.math.*
 internal class CabinCast(
     private val a: CabinScene,
     private val rooms: Map<Era,EraAnimState>,
+    private val bench: Workbench,
 ) {
     private val g = StageGeometry
 
@@ -27,6 +28,7 @@ internal class CabinCast(
         var scale = 0f
         var angle = 0f
         var moving = false
+        var peg: Int? = null
     }
 
     private val props = mutableListOf<Rig>()
@@ -111,6 +113,7 @@ internal class CabinCast(
             rig.previous = null
             rig.fraction = 1f
             rig.moving = false
+            rig.peg = null
         }
         look = 12f
     }
@@ -151,6 +154,7 @@ internal class CabinCast(
                 if (rig.previous != null) {
                     rig.root.enabled = false
                     rig.p = null
+                    rig.peg = null
                     rig.previous = null
                     rig.moving = false
                 }
@@ -166,13 +170,20 @@ internal class CabinCast(
             }
             val grip = if (held == pick) hand else null
             val free = day == null
-            val scale = if (free) .93f else rooms.getValue(checkNotNull(day)).scale
+            val peg = bench.slot(pick)
+            val shifted = peg != rig.peg
+            rig.peg = peg
+            val scale = when {
+                free -> .93f
+                peg != null -> g.trayItemScale(w.level)
+                else -> rooms.getValue(checkNotNull(day)).scale
+            }
             if (rig.scale != scale) {
                 rig.root.size(scale)
                 rig.scale = scale
             }
-            val pitch = if (free) 0f else if (id.mirror) g.TABLE_PITCH-13.3f else g.TABLE_PITCH
-            val goal = PropDrop.source(w,pick,rooms)
+            val pitch = if (free || peg != null) 0f else if (id.mirror) g.TABLE_PITCH-13.3f else g.TABLE_PITCH
+            val goal = peg?.let { g.trayPoint(it,id,w.level) } ?: PropDrop.source(w,pick,rooms)
             val transferred = when {
                 dt == 0f || prev != null -> null
                 free -> entering
@@ -180,7 +191,7 @@ internal class CabinCast(
                 else -> null
             }
             val last = rig.p ?: transferred
-            if ((rig.moving || transferred!=null || prev != null && prev.site != item.site) && grip == null && last != null) {
+            if ((shifted || rig.moving || transferred!=null || prev != null && prev.site != item.site) && grip == null && last != null) {
                 rig.fraction = 0f
                 rig.start = last
             }
@@ -208,7 +219,7 @@ internal class CabinCast(
                     rig.angle+(goalRoll-rig.angle).coerceIn(-dt*690f,dt*690f)
                 rig.model.turn(roll=rig.angle)
             }
-            if (free || prev == null || dt == 0f) {
+            if (free || shifted || prev == null || dt == 0f) {
                 rig.root.turn(pitch=pitch,yaw=if (free && !id.mirror) sin(time*1.7f)*28f else 0f)
             }
         }

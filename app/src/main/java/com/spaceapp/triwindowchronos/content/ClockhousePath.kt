@@ -110,9 +110,9 @@ internal object CabinPath {
         if (ms <= outTime) {
             val end = if (d == FUTURE) END else DOOR
             if (gear) return when {
-                ms < Clockhouse.RIDE_START -> local(g.mix(START,0f,g.between(ms,Clockhouse.SETTLE,Clockhouse.RIDE_START)),g.entry(GEAR,d), ms > Clockhouse.SETTLE)
-                ms <= Clockhouse.RIDE_END -> local(0f,lift(w,d),false)
-                else -> local(g.mix(0f,end,g.between(ms,Clockhouse.RIDE_END,outTime)),g.exit(GEAR,d), !w.won)
+                ms < Clockhouse.RIDE_START -> local(g.mix(START,0f,g.between(ms,Clockhouse.BOARD_START,Clockhouse.RIDE_START)),g.entry(GEAR,d), ms > Clockhouse.BOARD_START)
+                ms <= Clockhouse.STEP_OFF -> local(0f,lift(w,d),false)
+                else -> local(g.mix(0f,end,g.between(ms,Clockhouse.STEP_OFF,outTime)),g.exit(GEAR,d), !w.won)
             }
             return local(g.mix(START,end,g.between(ms,Clockhouse.SETTLE,outTime)),g.FLOOR_Y,ms > Clockhouse.SETTLE && !w.won)
         }

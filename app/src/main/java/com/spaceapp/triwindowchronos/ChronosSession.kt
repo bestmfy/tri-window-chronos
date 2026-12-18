@@ -22,6 +22,7 @@ internal enum class Help(val button: String) {
 }
 
 enum class StageMode { LEVEL_PLAY, ROOM_GALLERY }
+internal enum class UtilityPanel { NONE, SETTINGS, RESTART, RESET_ALL, LEVELS }
 
 internal fun Set<RelayLevel>.completesMansion(): Boolean = containsAll(RelayLevel.mainRooms)
 
@@ -86,6 +87,17 @@ internal class ChronosSession {
 
     var stagePaused by mutableStateOf(true)
         private set
+    var panel by mutableStateOf(UtilityPanel.NONE)
+        private set
+    val inputPaused get() = stagePaused || panel != UtilityPanel.NONE
+
+    /** The dialog owns the entire gesture, including the release over a room underneath it. */
+    fun showPanel(value: UtilityPanel) {
+        panel = value
+        hoveredLabel = null
+        dragInstruction = null
+    }
+
     var audioMuted by mutableStateOf(false)
         private set
     var hoveredLabel by mutableStateOf<String?>(null)
@@ -116,9 +128,6 @@ internal class ChronosSession {
         private set
     val hintVisible get() = help == Help.STEP
 
-    // Only physical interaction dismisses an open side panel. Gaze alone must never close it.
-    var interactionId by mutableIntStateOf(0)
-        private set
     var displayedToys by mutableIntStateOf(0)
     var recallId by mutableIntStateOf(0)
         private set
@@ -127,10 +136,6 @@ internal class ChronosSession {
         recallId++
         displayedToys = 0
         dragInstruction = null
-    }
-
-    fun touchStage() {
-        interactionId++
     }
 
     fun feedback(message: String, warning: Boolean = false) {
@@ -161,14 +166,10 @@ internal class ChronosSession {
 
     private var store: ProgressStore? = null
 
-    fun pressRoof(era: Era) {
-        val same = activeEra==era
-        focusEra(era)
-        focusZoomMultiplier = when {
-            same && focusZoomMultiplier>1.01f -> 1f
-            focusZoomMultiplier<=1.01f -> 1.26f
-            else -> focusZoomMultiplier
-        }
+    fun setFocus(era: Era?) {
+        if (world.finale) return
+        focusEra(era ?: world.robotEra)
+        focusZoomMultiplier = if (era == null) DEFAULT_FOCUS_ZOOM else 1.26f
     }
 
     fun focusEra(era: Era) {
@@ -245,7 +246,6 @@ internal class ChronosSession {
         homecoming = Homecoming.ARRIVAL
         showId++
         playEffect(SoundCue.VICTORY, Era.FUTURE)
-        touchStage()
     }
 
     private fun tickHomecoming(delta: Long) {
@@ -293,7 +293,7 @@ internal class ChronosSession {
     }
 
     fun tick(deltaMs: Long) {
-        if (stagePaused || !stageReady) return
+        if (inputPaused || !stageReady) return
         val delta = deltaMs.coerceIn(0L, 64L)
         if (world.won) {
             if (world.level == RelayLevel.HUB) tickHomecoming(delta)
@@ -311,7 +311,7 @@ internal class ChronosSession {
             queued = null
             help = Help.OFF
             if (next != null) execute(next)
-            else if (dragInstruction == null && activeEra == from) focusEra(world.robotEra)
+            else if (dragInstruction == null && focusZoomMultiplier == DEFAULT_FOCUS_ZOOM) focusEra(world.robotEra)
         }
     }
 
@@ -413,6 +413,10 @@ internal class ChronosSession {
     val galleryShow get() = beforeShow != null
     val canWatchEnding get() = finaleShowcaseUnlocked && RelayLevel.HUB in bestTimesMs
 
+    fun hasRun(level: RelayLevel): Boolean =
+        if (world.level == level) !world.won && (elapsedMs > 0 || canUndo)
+        else visits[level]?.let { !it.board.won && (it.time > 0 || it.undo.isNotEmpty()) } == true
+
     private fun snapshot() = Visit(world,elapsedMs,activeEra,history.toList(),queued,homecoming,homecomingMs)
 
     private fun resume(visit: Visit) {
@@ -464,6 +468,7 @@ internal class ChronosSession {
     }
 
     fun select(level: RelayLevel) {
+        if (panel == UtilityPanel.LEVELS) showPanel(UtilityPanel.NONE)
         if (level == RelayLevel.HUB && !finaleShowcaseUnlocked) return
         endGalleryShow()
         if (level == world.level) {
@@ -473,13 +478,18 @@ internal class ChronosSession {
         visits[world.level] = snapshot()
         val paused = visits.remove(level)
         reset(level)
-        if (paused != null) resume(paused)
+        if (paused != null) {
+            resume(paused)
+            if (!world.won) feedback("接着上次的进度，小人在${world.robotEra.label}。")
+        }
     }
 
     fun reset(level: RelayLevel = world.level) {
         if (level == RelayLevel.HUB && !finaleShowcaseUnlocked) return
         endGalleryShow()
         visits.remove(level)
+        showPanel(UtilityPanel.NONE)
+        focusZoomMultiplier = DEFAULT_FOCUS_ZOOM
         history.clear()
         undoCount = 0
         queued = null
@@ -503,6 +513,12 @@ internal class ChronosSession {
         help = Help.OFF
         runId++
         persist()
+    }
+
+    fun restartRoom() {
+        if (!stageReady || galleryShow) return
+        reset()
+        feedback("本关已重开，小人回到了昨天。")
     }
 
     /** Enters the hidden finale (only after all four rooms are assembled in the gallery). */

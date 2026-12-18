@@ -23,6 +23,18 @@ object SeasonMechanisms {
         }
     }
 
+    /** An object on the shared physical tray remains part of its day. These
+     * unpowered rests are also where it stands after the player tidies the tray. */
+    fun rest(id: Piece): Site = when (id) {
+        SEED -> DISH
+        APPLE -> SHELF
+        JUG -> STAND
+        COG -> RACK
+        BRASS -> GOLD_REST
+        GLASS -> BLUE_REST
+        else -> error("A fixed control cannot leave the room")
+    }
+
     fun sites(level: RelayLevel, day: Era, id: Piece): List<Site> {
         if (id !in controls(level, day)) return emptyList()
         return when (id) {
@@ -43,7 +55,7 @@ object SeasonMechanisms {
                 day == PAST -> listOf(RACK, FIRE, AXLE)
                 else -> listOf(RACK, AXLE)
             }
-            BRASS, GLASS -> Site.sockets
+            BRASS, GLASS -> if (level==LIGHT) Site.sockets + rest(id) else Site.sockets
             else -> emptyList()
         }
     }

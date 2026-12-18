@@ -14,7 +14,8 @@ import kotlin.math.sin
 
 private class HandToy(val seat: ToySeat, val root: Entity, val body: Entity, initial: ToyPose) {
     val kind = seat.toy
-    val day = seat.era
+    var rest = seat
+    val day get() = rest.era
     var motion = ToyMotion(kind)
     var pose = initial
     var peg: Int? = null
@@ -26,8 +27,9 @@ private class HandToy(val seat: ToySeat, val root: Entity, val body: Entity, ini
     var mechanism: ClockworkToy? = null
     var rainwater: Entity? = null
 
-    fun sendTo(destination: Int?) {
+    fun sendTo(destination: Int?, landing: ToySeat = seat) {
         departure = pose
+        rest = landing
         peg = destination
         flight = 0f
     }
@@ -39,6 +41,7 @@ internal class ToyPlayground(
     private val art: CabinScene,
     private val session: ChronosSession,
     private val rooms: Map<Era, EraAnimState>,
+    private val bench: Workbench,
     private val plateBounce: (Era) -> Unit,
 ) {
     private val g = StageGeometry
@@ -52,7 +55,9 @@ internal class ToyPlayground(
     private var lastTap = -500L
     private var lastTapped: Entity? = null
     private var recallId = session.recallId
-    private var shelf: Entity? = null
+    private val dayBadges = mutableListOf<Triple<Int,Era,Entity>>()
+    var preview: Vector3? = null
+        private set
     private var ringing = 0f
     private var pairActive = false
     private var prismLight: Entity? = null
@@ -118,14 +123,15 @@ internal class ToyPlayground(
             draw(toy, 0f)
             root.enabled = true
         }
-        if (toys.isEmpty()) return@with
         if (level==RelayLevel.LIGHT) {
             prismLight = stage.box(0f,0f,0f,.001f,.001f,.001f,candle).apply { enabled=false }
             for (tint in listOf(cherry,honey,pistachio,iceBlue,iris)) {
                 spectrum += stage.box(0f,0f,0f,.001f,.001f,.001f,tint).apply { enabled=false }
             }
         }
-        shelf = stage.group(g.SHELF_X, g.SHELF_Y, g.SHELF_Z).apply {
+        val origin = g.trayOrigin(level)
+        stage.group(origin.x,origin.y,origin.z).apply {
+            size(g.trayScale(level))
             box(0f, -0.019f, 0f, 0.297f, 0.017f, 0.146f, timber)
             box(0f, -0.010f, 0f, 0.298f, 0.003f, 0.147f, brassConduit)
             box(0f, -0.007f, 0f, 0.291f, 0.005f, 0.139f, midnight)
@@ -134,15 +140,28 @@ internal class ToyPlayground(
                 box(x, -0.004f, 0f, 0.104f, 0.005f, 0.104f, holly)
                 box(x, -0.002f, 0f, 0.052f, 0.003f, 0.052f, brassConduit).turn(yaw = 45f)
                 box(x, -0.017f, 0.074f, 0.010f, 0.010f, 0.002f, candle).turn(roll = 45f)
+                for (day in Era.entries) {
+                    val badge = group(x,-.0165f,.074f)
+                    badge.box(0f,0f,0f,.068f,.023f,.005f,midnight)
+                    datePlate(badge,day,0f,.00125f)
+                    badge.enabled = false
+                    dayBadges += Triple(i,day,badge)
+                }
             }
-            enabled = false
         }
     }
+
+    fun hasToy(i: Int) = toys.values.any { it.peg == i }
+    fun freePeg(i: Int) = toys.values.firstOrNull { it.peg == i }?.sendTo(null)
+    fun bowl(hit: Entity?): Seat? = toys[hit]?.let { toy ->
+        if (toy.peg!=null) null else toy.rest.bowl?.let { Seat(toy.day,it) }
+    }
+    fun peg(hit: Entity?) = toys[hit]?.peg
 
     fun knows(hit: Entity?) = hit != null && hit in toys
     fun centre(hit: Entity?) = toys[hit]?.pose?.centre
     fun hover(hit: Entity?): String? = toys[hit]?.let {
-        val action = if (it.peg == null) "轻捏玩一玩，捏住可拿到屋外" else it.kind.play
+        val action = if (it.peg == null) "轻捏玩一玩，捏住可换地方" else it.kind.play
         "${it.kind.label} · $action"
     }
 
@@ -185,8 +204,7 @@ internal class ToyPlayground(
         began = SystemClock.uptimeMillis()
         lastMove = began
         session.hoveredLabel = null
-        session.dragInstruction = "${toy.kind.label} · ${toy.kind.play}，拖到右前方可摆放。"
-        shelf?.enabled = true
+        session.dragInstruction = "${toy.kind.label} · 拖到窗台、篮子或右架"
         return true
     }
 
@@ -203,65 +221,99 @@ internal class ToyPlayground(
         hand = next
         lastMove = now
         toy.pose = g.handPose(toy.kind, toy.departure, next, pull)
-        val target = g.toyDestination(hand, rooms, pull)
+        val landing = destination(toy)
+        val rest = landing?.rest
+        preview = when {
+            rest != null -> g.restingPose(session.world,rest,rooms.getValue(rest.era)).centre
+            landing?.peg != null -> g.displayPose(toy.kind,landing.peg).centre
+            else -> null
+        }
         session.dragInstruction = when {
-            g.toyTouchesVault(hand, pull, session.world.level) -> "紫箱的光能留住它吗？"
-            target != null && g.mechanismAt(session.world, target, rooms.getValue(target), hand) != null ->
-                "松手试试${toy.kind.label}。"
-            target != null && toy.peg != null -> "松手，送回${toy.day.label}的小屋。"
-            else -> "${toy.kind.play}。在小屋外松手，摆到右前方。"
+            g.toyTouchesVault(hand,pull,session.world.level) -> "紫箱的光能留住它吗？"
+            rest?.bowl != null -> "松手放进${rest.era.label}的${rest.bowl.title}"
+            rest != null -> "松手${if (rest.hanging) "挂回" else "放在"}${rest.era.label}的${if (rest.hanging) "挂钩" else "窗台"}"
+            landing != null -> "松手放上右架 · ${toy.kind.play}"
+            else -> "这里放不下，试试别处。"
+        }
+    }
+
+    private data class ToyLanding(val rest: ToySeat? = null, val peg: Int? = null)
+
+    private fun destination(toy: HandToy): ToyLanding? {
+        val w = session.world
+        if (g.toyTouchesVault(hand,pull,w.level)) return null
+        val target = g.toyDropRoom(hand,rooms,pull,toy.departure.centre)
+        if (target != null) {
+            val occupied = toys.values.filter { it !== toy && it.peg==null }.map { it.rest }
+            val rest = g.toyRest(w,toy.seat,target,rooms.getValue(target),hand,occupied)
+            if (rest != null) return ToyLanding(rest = rest)
+            return null
+        }
+        fun busy(i: Int) = bench.occupant(i)!=null || toys.values.any { it !== toy && it.peg==i }
+        val peg = g.shelfSlot(hand,busy(0),busy(1))
+        return when {
+            bench.occupant(peg) == null -> ToyLanding(peg=peg)
+            bench.occupant(1-peg) == null -> ToyLanding(peg=1-peg)
+            else -> null
         }
     }
 
     fun finish() {
         val toy = held ?: return
         held = null
+        preview = null
         session.dragInstruction = null
         if (g.isQuickTap(distance, SystemClock.uptimeMillis() - began)) {
-            if (toy.seat.hanging && toy.peg == null) toy.flight = 1f else toy.sendTo(toy.peg)
+            if (toy.rest.hanging && toy.peg == null) toy.flight = 1f else toy.sendTo(toy.peg,toy.rest)
             tap(toy.root)
             return
         }
-        val target = g.toyDestination(hand, rooms, pull)
-        val slot = target?.let { g.mechanismAt(session.world, it, rooms.getValue(it), hand) }
-        val atVault = g.toyTouchesVault(hand, pull, session.world.level)
+        val landing = destination(toy)
+        val rest = landing?.rest
+        val atVault = g.toyTouchesVault(hand,pull,session.world.level)
         when {
-            atVault || target != null -> {
-                toy.sendTo(null)
+            rest != null -> {
+                val slot = g.mechanismAt(session.world,rest.era,rooms.getValue(rest.era),hand)
+                toy.sendTo(null,rest)
                 val line = when {
-                    atVault -> "紫光一闪，${toy.kind.label}弹回了原处。"
-                    slot == Site.BASKET || slot == Site.LOAD -> {
-                        target?.let(plateBounce)
-                        "秤盘动了一下。${toy.kind.label}太轻了。"
+                    rest.bowl != null -> {
+                        plateBounce(rest.era)
+                        "篮子晃了一下，${toy.kind.label}不够重。"
                     }
-                    target == Era.PAST && session.world.level == RelayLevel.SNOW && toy.kind == Toy.CUP -> {
+                    rest.era == Era.PAST && session.world.level == RelayLevel.SNOW && toy.kind == Toy.CUP -> {
                         toy.motion.catchRain()
                         "杯里接了几滴雪水。摇晃时能看到水面。"
                     }
                     slot == Site.POT -> if (toy.kind == Toy.CUP) "幼苗可不爱喝茶。" else "${toy.kind.label}生不出根来。"
                     slot == Site.WELL -> "${toy.kind.label}在井边晃了晃。"
-                    else -> "${toy.kind.label}回到了${toy.day.label}。"
+                    rest.hanging -> "${toy.kind.label}挂好了。"
+                    else -> "${rest.era.label} · ${toy.kind.label}　${toy.kind.play}"
                 }
-                session.playEffect(if (toy.kind == Toy.BELL) SoundCue.BELL else SoundCue.WOBBLE, target ?: toy.day)
+                session.playEffect(if (toy.kind == Toy.BELL) SoundCue.BELL else SoundCue.KNOCK,rest.era)
                 session.feedback(line)
             }
-            else -> {
-                fun busy(i: Int) = toys.values.any { it !== toy && it.peg == i }
-                val peg = g.shelfSlot(hand, busy(0), busy(1))
+            landing?.peg != null -> {
+                val peg = landing.peg
                 toys.values.firstOrNull { it !== toy && it.peg == peg }?.sendTo(null)
                 toy.sendTo(peg)
                 if (toy.motion.spunByHand && abs(toy.motion.speed) < 60f) toy.motion.tap()
                 session.playEffect(SoundCue.INTERACT, toy.day)
-                session.feedback("${toy.kind.label} · ${toy.kind.play}。拖回屋里就能收好。")
+                session.feedback("${toy.kind.label} · ${toy.kind.play}。拖到任一间屋的窗台都能摆放。")
+            }
+            else -> {
+                toy.sendTo(toy.peg,toy.rest)
+                session.playEffect(SoundCue.WOBBLE,toy.day)
+                session.feedback(if (atVault) "紫光一闪，${toy.kind.label}弹回了原处。" else "这里放不下，换个位置试试。")
             }
         }
-        session.displayedToys = toys.values.count { it.peg != null }
+        session.displayedToys = toys.values.count { it.peg != null || it.rest != it.seat }
     }
 
     fun cancel() {
+        preview = null
         val toy = held ?: return
         held = null
-        toy.sendTo(toy.peg)
+        toy.sendTo(toy.peg,toy.rest)
         session.dragInstruction = null
     }
 
@@ -270,19 +322,20 @@ internal class ToyPlayground(
         toys.values.forEach {
             it.motion = ToyMotion(it.kind)
             it.peg = null
+            it.rest = it.seat
             it.flight = 1f
         }
-        shelf?.enabled = false
         pairActive = false
         recallId = session.recallId
     }
 
     fun tick(dt: Float, time: Float) {
         if (recallId != session.recallId) {
+            bench.clear()
             if (dt==0f) reset() else {
                 recallId=session.recallId
                 cancel()
-                toys.values.filter { it.peg!=null }.forEach { it.sendTo(null) }
+                toys.values.filter { it.peg!=null || it.rest!=it.seat }.forEach { it.sendTo(null) }
             }
         }
         val a = toys.values.firstOrNull { it.peg == 0 && it !== held && it.flight >= 1f }
@@ -336,14 +389,19 @@ internal class ToyPlayground(
             ringing = 0.62f
             session.playEffect(bell.motion.tap(), bell.day)
         }
-        shelf?.enabled = dragging || session.displayedToys > 0
+        for ((i,day,badge) in dayBadges) {
+            val show = bench.occupant(i)?.day==day
+            if (badge.enabled != show) badge.enabled = show
+        }
         for (toy in toys.values) {
             if (toy !== held) {
+                val bowl = toy.rest.bowl
+                if (bowl!=null && !g.bowlFree(session.world,toy.day,bowl)) toy.sendTo(null)
                 val target = toy.peg?.let { g.displayPose(toy.kind, it) }
-                    ?: g.seatPose(toy.seat, rooms.getValue(toy.day))
+                    ?: g.restingPose(session.world,toy.rest,rooms.getValue(toy.day))
                 toy.flight = (toy.flight + dt / 0.69f).coerceAtMost(1f)
                 toy.pose = g.tossPose(toy.departure, target, toy.flight,
-                    toHook = toy.seat.hanging && toy.peg == null)
+                    toHook = toy.rest.hanging && toy.peg == null)
             }
             toy.motion.advance(dt, toy === held, cup === toy || bird === toy || prism === toy)
             draw(toy, time)
@@ -354,7 +412,7 @@ internal class ToyPlayground(
         val pose = toy.pose
         val motion = toy.motion
         val p = pose.centre
-        val hanging = toy.seat.hanging && toy.peg == null && toy !== held && toy.flight >= 1f
+        val hanging = toy.rest.hanging && toy.peg == null && toy !== held && toy.flight >= 1f
         val spin = if (toy.kind == Toy.WHEEL) motion.angle else 0f
         val bodyTilt = if (toy.kind==Toy.ROCKER) 0f else motion.tilt
         val roll = bodyTilt + spin + if (hanging) 2.5f * sin(time * 2.6f + toy.day.ordinal) else 0f

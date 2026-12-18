@@ -71,7 +71,8 @@ object Sunlight {
         if (slot == Site.SPIN) return r.with(id, moving.copy(form = if (moving.slash) Form.BACKSLASH else Form.SLASH))
         val hit = r.get(other)
         val clear = if (hit.site == slot) {
-            if (!old.exists) return null
+            // A mirror returning from its stand cannot trade an unoccupied socket.
+            if (old.site.socket < 0) return null
             r.with(other, hit.copy(site = old.site))
         } else r
         return clear.with(id, moving.copy(site = slot))
@@ -107,6 +108,9 @@ object Sunlight {
             for (id in mirrors) {
                 if (!r.get(id).exists) continue
                 for (slot in turns) {
+                    // A pinch on the tray picks a mirror up. The same pinch in a
+                    // socket turns it. Always suggest mounting it before rotating.
+                    if (slot == Site.SPIN && r.get(id).site.socket < 0) continue
                     val moved = mount(r, id, slot) ?: continue
                     if (!seen.add(moved)) continue
                     val via = firstMove ?: RelayCommand(day, id, slot)
