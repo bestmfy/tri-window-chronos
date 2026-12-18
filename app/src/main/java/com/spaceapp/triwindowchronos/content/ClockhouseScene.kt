@@ -12,7 +12,6 @@ import com.spaceapp.triwindowchronos.Site
 import com.spaceapp.triwindowchronos.Sunlight
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sin
 
 /** Mechanisms shared by multiple rooms. The stage root owns every node and CabinScene owns the paints. */
@@ -46,11 +45,8 @@ internal class ClockhouseScene(private val art: CabinScene) {
     var holding = false
         private set
     private val galleries = mutableListOf<Entity>()
-    private val tracers = mutableListOf<Entity>()
-    private val origins = mutableListOf<Vector3>()
+    private val finale = HomecomingScene(art)
     private var deployed = 0f
-    private val lights = mutableListOf<Entity>()
-    private val sparks = mutableListOf<Entity>()
     private val signals = mutableListOf<Entity>()
     private var left = 0f
     private var right = 0f
@@ -84,34 +80,7 @@ internal class ClockhouseScene(private val art: CabinScene) {
         ash = home.group(-.091f,StageGeometry.FLOOR_Y,.055f).apply {
             placeGlb("fireplace_ash.glb",0f,0f,0f,.82f)
         }
-        // Brass strips around the four windows are the last four notes of the music box.
-        for ((index, r) in listOf(yesterday, today, tomorrow, home).withIndex()) {
-            val x = if (index == 0 || index == 3) -path.COLUMN else path.COLUMN
-            val y = if (index <= 1) path.BELOW else path.ABOVE
-            origins += Vector3(x, y + 0.304f, 0.012f)
-            tracers += stage.group(0f, 0f, 0f).apply {
-                sphere(0f, 0f, 0f, 0.009f, candle)
-                for (i in 1..3) sphere(-0.012f * i, 0f, 0f, 0.0065f - 0.001f * i, snow)
-                enabled = false
-            }
-            lights += r.group(0f, 0.290f, -0.045f).apply {
-                for (s in listOf(-1f, 1f)) {
-                    box(0.060f * s, 0f, 0f, 0.004f, 0.064f, 0.003f, candle)
-                    box(0f, 0.031f * s, 0f, 0.120f, 0.004f, 0.003f, candle)
-                }
-                box(0f, 0f, 0f, 0.003f, 0.060f, 0.003f, candle)
-                box(0f, 0f, 0f, 0.116f, 0.003f, 0.003f, candle)
-                enabled = false
-            }
-            // Relight the eaves along with the panes, in the same order the robot visited.
-            val ribbon = lights.last()
-            for (s in listOf(-1f, 1f)) {
-                val beam = ribbon.group(s * 0.078f, 0.121f, 0.111f)
-                beam.turn(roll = -s * 28f)
-                beam.box(0f, 0f, 0f, 0.18f, 0.004f, 0.004f, candle)
-                for (j in 0..2) beam.sphere(-0.050f + j * 0.050f, -0.004f, 0.002f, 0.0046f, snow)
-            }
-        }
+        finale.build(stage,listOf(yesterday,today,tomorrow,home))
         val galleryWidth = (path.COLUMN - 0.143f * path.SCALE) * 2f
         run {
             val height = path.lowY
@@ -145,14 +114,6 @@ internal class ClockhouseScene(private val art: CabinScene) {
         core = pendulum.group(0f, -path.PENDULUM_ARM, 0f)
         crystal = core.group(0f, 0f, 0f).apply {
             placeGlb("chronos_crystal.glb", 0f, -0.034f, 0f, 1.35f)
-        }
-        repeat(20) { i ->
-            sparks += stage.group(0f, 0f, 0f).apply {
-                val c = if (i % 3 == 0) snow else candle
-                box(0f, 0f, 0f, 0.005f, 0.016f, 0.004f, c)
-                box(0f, 0f, 0f, 0.012f, 0.004f, 0.004f, c)
-                enabled = false
-            }
         }
     }
 
@@ -346,19 +307,7 @@ internal class ClockhouseScene(private val art: CabinScene) {
         }
         pendulum.turn(roll = swing)
         crystal.turn(yaw = time * 55f + if (world.won) show * 130f else 0f)
-        lights.forEachIndexed { i, window ->
-            val progress = (showMs - Homecoming.entries[i + 1].atMs) / 850f
-            window.enabled = world.won && progress >= 0f
-            val light = tracers[i]
-            light.enabled = world.won && progress in -1f..0f
-            if (light.enabled) {
-                val source = origins[i]
-                val f = 1f + progress
-                light.move(f * source.x, (path.highY - 0.020f - path.PENDULUM_ARM) * (1f - f) + source.y * f + sin(f * PI.toFloat()) * 0.102f,
-                    source.z * f + (1f - f) * 0.022f + 0.166f * sin(f * PI.toFloat()))
-                light.turn(roll = if (source.x < 0f) 180f else 0f)
-            }
-        }
+        finale.update(if (world.won) showMs else null)
         val enter = if (world.won) 1f else if (era==Era.FUTURE)
             StageGeometry.between(elapsed,4_920,5_850) else 0f
         arrival.turn(yaw=-99f*StageGeometry.ramp(enter))
@@ -370,18 +319,5 @@ internal class ClockhouseScene(private val art: CabinScene) {
             bloom.turn(roll = 7.5f * sin(arrived * PI.toFloat() * 2f) / (1f + arrived))
         }
         ash.enabled = !fire.enabled
-        sparks.forEachIndexed { i, spark ->
-            val t = (arrived - (i % 5) * 0.27f) / 3.68f
-            spark.enabled = world.won && t in 0f..1f
-            if (spark.enabled) {
-                val a = i * 2.4f + t * 3.2f
-                val r = (0.11f + 0.34f * t)
-                spark.move(-path.COLUMN * (1f - t) + cos(a) * r,
-                    0.14f + 0.20f * sin(t * 3.14f) - 0.34f * t + 0.048f * sin(a),
-                    0.132f + 0.091f * cos(a + t))
-                spark.turn(roll = t * 285f + i * 21f)
-                spark.transform.setScaleVector(Vector3(0.02f + sin(PI.toFloat() * t)))
-            }
-        }
     }
 }

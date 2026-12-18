@@ -15,7 +15,7 @@ internal object CabinModels {
         addAll(listOf("stage_aura_gold.glb","stage_aura_cyan.glb"))
         val level = world.level
         if (level == ORCHARD || level == SNOW || level == HUB) addAll(garden)
-        if (level == HUB) addAll(listOf("chronos_crystal.glb","fireplace_fire.glb","fireplace_ash.glb"))
+        if (level == HUB) addAll(listOf("chronos_crystal.glb","fireplace_fire.glb","fireplace_ash.glb","snowflake.glb"))
         for (day in Era.entries) for (seat in StageGeometry.toys(level, day)) {
             when (seat.toy) {
                 Toy.PINWHEEL, Toy.GLOBE, Toy.BIRD, Toy.MUSIC_BOX, Toy.ROCKER, Toy.TOP, Toy.PRISM -> Unit

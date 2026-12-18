@@ -283,7 +283,17 @@ class ChronosProgressTest {
         game.replayHomecoming()
         assertEquals(Homecoming.ARRIVAL, game.homecoming)
         assertTrue(game.world.won)
-        repeat(194) { game.tick(64) }
+        repeat(120) { game.tick(64) }
+        val burst = game.homecomingMs
+        val scale = game.stageScaleMultiplier
+        game.showPanel(UtilityPanel.SETTINGS)
+        repeat(90) { game.tick(64) }
+        assertEquals(burst,game.homecomingMs)
+        assertEquals(scale,game.stageScaleMultiplier,0f)
+        game.showPanel(UtilityPanel.NONE)
+        game.tick(64)
+        assertEquals(burst+64L,game.homecomingMs)
+        repeat(73) { game.tick(64) }
         assertEquals(Homecoming.DONE, game.homecoming)
         assertEquals(time, game.elapsedMs)
         assertEquals(saved, store.load())

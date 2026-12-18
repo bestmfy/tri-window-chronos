@@ -75,6 +75,12 @@ internal object StageGeometry {
         else StageEnvelope(.576f+k*.092f,.366f+k*.294f,.36f)
     }
 
+    // Allow the salutes to reach the sides without changing any prop's drag limits.
+    fun displayEnvelope(focusScale: Float, level: RelayLevel): StageEnvelope {
+        val play = computeStageEnvelope(focusScale,level)
+        return if (level == HUB) play.copy(halfX = 1.0f) else play
+    }
+
     /** Bounds are measured in the owner's frame, including any previous uniform scale.
      * The design envelope also reserves the positions of initially hidden, movable parts. */
     fun fitScale(wanted:Float, current:Float, envelope:StageEnvelope, low:Vector3, high:Vector3):Float {

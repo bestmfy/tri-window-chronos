@@ -114,7 +114,7 @@ internal fun UnifiedChronosViewport(
         val halfH = converter.dpToLength(maxHeight, LengthUnit.Meters) * 0.5f
         val halfD = converter.dpToLength(depth, LengthUnit.Meters) * 0.5f
 
-        val env = StageGeometry.computeStageEnvelope(focusZoom, world.level)
+        val env = StageGeometry.displayEnvelope(focusZoom, world.level)
         val maxSafeScale = minOf(
             (halfW * 0.92f) / env.halfX,
             (halfH * StageGeometry.clearForHud(world.level,focusZoom)) / env.halfY,
@@ -405,7 +405,7 @@ private class UnifiedStageScene(
         val bounds = scene.getVisualBounds(relativeTo=owner,recursive=true,enabledOnly=true)
         awaitingBounds=bounds.isEmpty()
         if (awaitingBounds) return
-        val next = g.fitScale(requested,scale,g.computeStageEnvelope(zoom,level),bounds.min,bounds.max)
+        val next = g.fitScale(requested,scale,g.displayEnvelope(zoom,level),bounds.min,bounds.max)
         if (kotlin.math.abs(scale-next)>.0001f) {
             scale=next
             scene.size(scale)

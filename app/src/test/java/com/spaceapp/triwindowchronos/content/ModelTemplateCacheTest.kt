@@ -38,6 +38,7 @@ class ModelTemplateCacheTest {
         val big = plans.getValue(RelayLevel.HUB)
         assertTrue(big.containsAll(setOf("clockwork_robot.glb","chronos_crystal.glb","fireplace_fire.glb")))
         assertFalse("oil_lamp_lit.glb" in big)
+        assertEquals(setOf(RelayLevel.HUB),plans.filterValues { "snowflake.glb" in it }.keys)
         assertTrue("wall_clock.glb" in CabinModels.gallery)
         assertFalse("jigsaw_pedestal.glb" in CabinModels.gallery)
         assertTrue(plans.values.none { "jigsaw_pedestal.glb" in it })

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -23,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -36,6 +36,11 @@ import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.SegmentControl
 import com.pico.spatial.ui.design.SegmentItem
 import com.pico.spatial.ui.design.SegmentControlDefaults
+import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
+import com.pico.spatial.ui.foundation.geometry.Rotation3D
+import com.pico.spatial.ui.foundation.geometry.RotationAxis3D
+import com.pico.spatial.ui.foundation.window.Augment
+import com.pico.spatial.ui.foundation.window.AugmentContentAlignment
 import com.pico.spatial.ui.platform.LocalSpatialContainerStateManager
 import com.spaceapp.triwindowchronos.ChronosSession
 import com.spaceapp.triwindowchronos.Help
@@ -107,9 +112,10 @@ internal fun ChronosStageWindow(session: ChronosSession) {
         onDispose { music?.release() }
     }
     val finished = applause && session.homecoming == Homecoming.DONE
-    LaunchedEffect(music, audible, finished) {
+    val playing = audible && !finished && !(applause && session.inputPaused)
+    LaunchedEffect(music, playing) {
         val player = music ?: return@LaunchedEffect
-        if (!audible || finished) {
+        if (!playing) {
             if (player.isPlaying) player.pause()
             return@LaunchedEffect
         }
@@ -142,12 +148,10 @@ internal fun ChronosStageWindow(session: ChronosSession) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // In a volume, a 2D sibling later in the composition can still be behind
-        // the front meshes. Give the card its own horizontal field, also in the gallery.
         val chooser = session.panel == UtilityPanel.LEVELS
         val sideCard = !chooser && session.panel != UtilityPanel.NONE
-        val viewport = Modifier.align(Alignment.CenterStart)
-            .fillMaxWidth(if (sideCard) .655f else 1f).fillMaxHeight()
+        // Never change the volume's measured bounds when opening a companion window.
+        val viewport = Modifier.fillMaxSize()
         when (session.stageMode) {
             StageMode.LEVEL_PLAY -> UnifiedChronosViewport(
                 modifier = viewport,
@@ -163,8 +167,7 @@ internal fun ChronosStageWindow(session: ChronosSession) {
         if (chooser) {
             LevelChooser(session,top)
         } else if (sideCard) {
-            // Keep the controls parallel to the player, inside the original field of view.
-            UtilityCard(session, Modifier.align(Alignment.CenterEnd).padding(end=188.dp))
+            UtilityWindow(session)
         } else if (session.stageMode == StageMode.ROOM_GALLERY) {
             VignetteRibbon(session,top)
         } else if (session.world.won && !session.world.finale && session.stageReady) {
@@ -392,13 +395,44 @@ private fun LevelChooser(session: ChronosSession, modifier: Modifier) {
     }
 }
 
+/** A single companion to the volume. Its input and bounds stay separate from the miniature. */
+@Composable
+private fun UtilityWindow(session: ChronosSession) {
+    // The tower and gallery use a narrower footprint than the row of three rooms.
+    // Keep the anchor still even when the user moves the size slider.
+    val x = when {
+        session.stageMode == StageMode.ROOM_GALLERY -> .77f
+        session.world.finale -> .79f
+        else -> .905f
+    }
+    Augment(
+        anchor = NormalizedPoint3D(x,.5f,.5f),
+        alignment = AugmentContentAlignment.CenterLeft,
+        rotation3D = Rotation3D(-20f,RotationAxis3D.Y,NormalizedPoint3D.Left),
+        enableMaterialBackground = false,
+        cornerRadius = 50.dp,
+    ) {
+        // Augment measures its own surface. Include the HUD magnification in that surface.
+        val scale = 1.62f
+        val frame = Modifier.layout { measurable, constraints ->
+            val child = measurable.measure(constraints)
+            val width = (child.width * scale).roundToInt()
+            val height = (child.height * scale).roundToInt()
+            layout(width,height) {
+                child.place((width-child.width)/2,(height-child.height)/2)
+            }
+        }.scale(scale)
+        UtilityCard(session,frame)
+    }
+}
+
 @Composable
 private fun UtilityCard(session: ChronosSession, modifier: Modifier) {
     val w = session.world
     val gallery = session.stageMode == StageMode.ROOM_GALLERY
     val panel = session.panel
     fun close() = session.showPanel(UtilityPanel.NONE)
-    Column(modifier.width(352.dp).scale(1.78f).clip(RoundedCornerShape(30.dp)).background(vellum)
+    Column(modifier.width(352.dp).clip(RoundedCornerShape(30.dp)).background(vellum)
         .padding(horizontal=23.dp,vertical=21.dp), verticalArrangement=Arrangement.spacedBy(15.dp)) {
         if (panel==UtilityPanel.RESET_ALL || panel==UtilityPanel.RESTART) {
             val all = panel==UtilityPanel.RESET_ALL
