@@ -32,6 +32,23 @@ class OrchardInteractionTest {
         }
     }
 
+    @Test fun towerUsesTheSameSproutLiftAndKeepsTheJugClearOfTheTrunk() {
+        val tower = machine.start(HUB)
+        for (zoom in zooms) {
+            val rooms = layout(HUB,PAST,zoom)
+            val origin = PropDrop.source(tower,seed,rooms)
+            val k = rooms.getValue(PAST).scale
+            assertNull(PropDrop.find(tower,seed,rooms,origin))
+            assertNull(PropDrop.find(tower,seed,rooms,g.vaultItemPos(HUB)))
+            for (delta in listOf(Vector3(0f,.08f*k,0f),Vector3(0f,0f,.08f*k))) {
+                val p = g.dragProp(origin,delta,HUB,zoom)
+                assertEquals(PropDrop.transplant(tower),PropDrop.find(tower,seed,rooms,p)?.command)
+            }
+        }
+        val jug = g.point(tower,PRESENT,STAND)
+        assertTrue(jug.x - (-1.417f * g.UNIT) > (.377f + .302f) * g.UNIT)
+    }
+
     @Test fun carryTheFruitToYesterdayFirstThenRescueItFromTheBasketToday() {
         val game = ChronosSession()
         game.setStageVisible(true)

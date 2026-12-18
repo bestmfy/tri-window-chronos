@@ -12,6 +12,7 @@ data class ProgressSnapshot(
     val audioMuted: Boolean = false,
     val bestTimesMs: Map<RelayLevel, Long> = emptyMap(),
     val controlsSeen: Boolean = false,
+    val guideVisible: Boolean = true,
 )
 
 /**
@@ -25,7 +26,7 @@ internal interface ProgressStore {
 /**
  * Pure-Kotlin text codec for [ProgressSnapshot].
  *
- * Six key/value lines store collected rooms, assembled rooms, the current level, mute, best times and controls.
+ * Older snapshots omit the optional guide setting, which defaults to visible.
  * Decoding never throws and falls back to field defaults on malformed input.
  */
 internal object ProgressCodec {
@@ -35,6 +36,7 @@ internal object ProgressCodec {
     private const val KEY_MUTED: String = "muted"
     private const val KEY_BEST: String = "best"
     private const val KEY_CONTROLS: String = "controls"
+    private const val KEY_GUIDE: String = "guide"
     private const val MAX_BEST_MS: Long = 86_400_000L
 
     fun encode(snapshot: ProgressSnapshot): String {
@@ -56,7 +58,7 @@ internal object ProgressCodec {
             "$KEY_MUTED=${snapshot.audioMuted}",
             "$KEY_BEST=$bestText",
             "$KEY_CONTROLS=${snapshot.controlsSeen}",
-        ).joinToString("\n")
+        ).joinToString("\n") + if (snapshot.guideVisible) "" else "\n$KEY_GUIDE=false"
     }
 
     fun decode(text: String?): ProgressSnapshot {
@@ -94,6 +96,7 @@ internal object ProgressCodec {
                 audioMuted = audioMuted,
                 bestTimesMs = bestTimesMs,
                 controlsSeen = controlsSeen,
+                guideVisible = !fields[KEY_GUIDE].equals("false", ignoreCase = true),
             )
         } catch (_: Exception) {
             ProgressSnapshot()

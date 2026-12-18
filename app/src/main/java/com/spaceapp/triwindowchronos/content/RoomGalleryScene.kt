@@ -211,10 +211,11 @@ private class RoomGalleryScene(
             galleryRoot = g
             container.addChild(g)
 
-            // Grand 2-Story 2x2 Architectural Dollhouse Shadowbox Frame (ZERO front/back occlusion!)
+            // The clock and the two open shelves stay behind the draggable miniatures.
             val frameBaseY = StageGeometry.GALLERY_BASE
             val frameZ = StageGeometry.GALLERY_Z
-            g.placeGlb("jigsaw_pedestal.glb", 0f, frameBaseY, frameZ)
+            buildClockStand(g, frameBaseY, frameZ)
+            if (!current()) return
 
             // Central Finale Showcase Pedestal: rises with orbiting golden rune gems when all 4 rooms snap in!
             finaleCoreCrystal = g.group(0f, StageGeometry.GALLERY_CENTER, 0.128f).apply {
@@ -243,6 +244,7 @@ private class RoomGalleryScene(
                 val slotPos = StageGeometry.gallerySlot(level)
                 val trayPos = StageGeometry.galleryTray(level)
                 buildSocket(g, level, slotPos)
+                if (!current()) return
                 val slotAura = g.placeGlb("target_aura_green.glb", slotPos.x, slotPos.y + 0.105f, slotPos.z + 0.030f)
                     ?.apply {
                         transform.setEulerAngles(EulerAngles(pitch = 78f))
@@ -274,35 +276,78 @@ private class RoomGalleryScene(
         }
     }
 
-    // Each empty cubby shows its roof, a numbered row of lights and the route into the centre.
-    // Its brass connection takes over as soon as a room locks into place.
-    private fun buildSocket(g: Entity, level: RelayLevel, p: Vector3) {
+    private suspend fun buildClockStand(g: Entity, base: Float, z: Float) {
+        val centre = StageGeometry.GALLERY_CENTER
+        // A narrow brass spine and a turned foot leave the four gables open to the room.
+        g.box(0f,base+.222f,z-.078f,.040f,.454f,.032f,timber)
+        g.box(0f,base+.221f,z-.060f,.008f,.447f,.004f,brassConduit)
+        g.box(0f,base-.002f,z,.638f,.017f,.152f,timber)
+        g.box(0f,base+.006f,z,.650f,.004f,.158f,brassConduit)
+        for (side in listOf(-1f,1f)) {
+            g.box(.242f*side,base-.018f,z,.074f,.016f,.110f,holly)
+            g.box(.242f*side,base-.026f,z,.079f,.004f,.114f,brassConduit)
+            for (height in listOf(base+.011f,centre-.005f)) {
+                g.box(side*.162f,height,z,.282f,.007f,.149f,timber)
+                g.box(side*.162f,height+.001f,z+.075f,.281f,.003f,.003f,honey)
+            }
+            // Struts sit behind the clock and outside the drag plane.
+            g.box(side*.083f,centre-.040f,z-.064f,.177f,.012f,.017f,holly).turn(roll=side*20f)
+            g.box(side*.079f,centre+.157f,z-.064f,.173f,.012f,.017f,holly).turn(roll=-side*25f)
+        }
+        val crown = centre + .201f
+        disc(g,0f,crown,z-.041f,.049f,timber)
+        disc(g,0f,crown,z-.031f,.045f,brassConduit)
+        g.placeGlb("wall_clock.glb",0f,crown-.041f,z-.015f,1.71f)
+        g.box(-.009f,crown+.006f,z+.001f,.023f,.0032f,.002f,midnight).turn(roll=-34f)
+        g.box(.008f,crown+.012f,z+.002f,.030f,.0025f,.002f,midnight).turn(roll=56f)
+        g.sphere(0f,crown,z+.004f,.0034f,honey)
+        star(g,0f,crown+.055f,z-.038f,.012f,candle)
+        disc(g,0f,centre,.046f,.037f,brassConduit)
+        disc(g,0f,centre,.054f,.031f,holly)
+        star(g,0f,centre,.064f,.021f,honey)
+    }
+
+    /** Matching landscape, brass dots and gable mark each missing keepsake.
+     * Once seated, the actual model takes its place and lights a spoke of the clock. */
+    private suspend fun buildSocket(g: Entity, level: RelayLevel, p: Vector3) {
         val trim = when (level) {
             RelayLevel.ORCHARD -> cranberry
             RelayLevel.SNOW -> holly
-            RelayLevel.GEAR -> Color4(0.14f, 0.38f, 0.65f, 1f)
-            else -> Color4(0.60f, 0.32f, 0.60f, 1f)
+            RelayLevel.GEAR -> midnight
+            else -> iris
         }
-        shadowSlots[level] = g.group(p.x, p.y, -0.142f).apply {
-            box(0f, 0.102f, 0f, 0.294f, 0.195f, 0.005f, midnight)
-            for (side in listOf(-1f, 1f)) {
-                box(side * 0.058f, 0.147f, 0.005f, 0.124f, 0.009f, 0.004f, trim).turn(roll = -19f * side)
-                box(side * 0.10f, 0.084f, 0.005f, 0.006f, 0.089f, 0.004f, trim)
-                box(side * 0.104f, 0.040f, 0.008f, 0.008f, 0.008f, 0.002f, candle).turn(roll = 45f)
+        val holder = g.group(p.x,p.y,p.z-.061f)
+        shadowSlots[level] = holder
+        with(holder) {
+            box(0f,-.001f,.018f,.216f,.016f,.045f,timber)
+            box(0f,.005f,.041f,.218f,.003f,.004f,brassConduit)
+            box(0f,.080f,0f,.222f,.147f,.023f,timber)
+            box(0f,.081f,.012f,.212f,.134f,.010f,holly)
+            val frame = group(0f,-.035f,.099f).apply { size(1.34f) }
+            portrait(frame,level)
+            for (s in listOf(-1f,1f)) {
+                box(s*.107f,.079f,.022f,.013f,.147f,.027f,brassConduit)
+                box(s*.107f,.079f,.025f,.009f,.126f,.029f,timber)
+                val eave = group(s*.063f,.173f,.015f).apply { turn(roll=-s*21f) }
+                eave.box(0f,0f,0f,.143f,.018f,.082f,trim)
+                eave.box(0f,.009f,0f,.143f,.006f,.085f,snow)
+                eave.box(0f,-.006f,.042f,.144f,.003f,.004f,brassConduit)
+                eave.sphere(s*.054f,-.014f,.040f,.0045f,candle)
             }
-            box(0f, 0.038f, 0.006f, 0.192f, 0.004f, 0.004f, trim)
+            disc(this,0f,.156f,.030f,.022f,brassConduit)
+            disc(this,0f,.156f,.035f,.018f,trim)
+            star(this,0f,.156f,.041f,.011f,honey)
+            box(0f,.020f,.025f,.213f,.029f,.030f,trim)
             repeat(level.number) { i ->
-                val offset = (i - (level.number - 1) * 0.5f) * 0.029f
-                box(offset, 0.098f, 0.010f, 0.014f, 0.014f, 0.004f, candle).turn(roll = 45f)
+                val x = (i-(level.number-1)*.5f)*.024f
+                box(x,.020f,.042f,.011f,.011f,.004f,honey).turn(roll=45f)
             }
         }
         val side = if (p.x < 0f) -1f else 1f
-        val row = if (p.y > 0f) 1f else -1f
-        val cy = StageGeometry.GALLERY_CENTER
-        litTracks[level] = g.group(0f, cy, 0.072f).apply {
-            box(side * 0.150f, row * 0.004f, 0f, 0.232f, 0.004f, 0.003f, trim)
-            repeat(4) { i -> sphere(side * (0.054f + 0.064f * i), row * 0.005f, 0.002f, 0.004f, candle) }
-            box(side * 0.002f, row * 0.118f, 0f, 0.004f, 0.164f, 0.004f, trim)
+        val row = if (p.y < 0f) -1f else 1f
+        litTracks[level] = g.group(0f,StageGeometry.GALLERY_CENTER,.035f).apply {
+            box(side*.099f,row*.009f,0f,.137f,.004f,.004f,brassConduit)
+            repeat(4) { i -> sphere(side*(.049f+.035f*i),row*.009f,.004f,.004f,candle) }
             enabled = false
         }
     }

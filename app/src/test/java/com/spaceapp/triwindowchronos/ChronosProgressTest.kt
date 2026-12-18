@@ -213,6 +213,29 @@ class ChronosProgressTest {
     }
 
     @Test
+    fun hiddenGuidanceDropsTheStepAndSurvivesReloadUntilExplicitlyReopenedOrReset() {
+        val legacy = ProgressCodec.decode("level=0\nmuted=true")
+        assertTrue(legacy.guideVisible)
+        val store = InMemoryProgressStore(legacy)
+        val game = ChronosSession().apply { attachStore(store) }
+        game.toggleHint()
+        game.toggleHint()
+        assertTrue(game.hintVisible)
+        game.setGuideExpanded(false)
+        game.toggleHint()
+        assertFalse(game.hintVisible)
+        assertFalse(ProgressCodec.decode(ProgressCodec.encode(store.load())).guideVisible)
+        val next = ChronosSession().apply { attachStore(store) }
+        assertFalse(next.guideVisible)
+        next.setGuideExpanded(true)
+        assertTrue(next.guideVisible)
+        assertFalse(next.hintVisible)
+        next.setGuideExpanded(false)
+        next.resetAllProgress()
+        assertTrue(store.load().guideVisible)
+    }
+
+    @Test
     fun allFourExhibitsUnlockTheShowWhichCanPauseAndReplayWithoutChangingTime() {
         val store = InMemoryProgressStore(ProgressSnapshot(audioMuted = true))
         val game = ChronosSession().apply { attachStore(store); setStageVisible(true) }
@@ -228,12 +251,19 @@ class ChronosProgressTest {
             error("Did not finish ${game.world.level}")
         }
         for (level in RelayLevel.mainRooms) {
-            game.reset(level)
+            assertEquals(level,game.world.level)
             solve()
-            assertTrue(level in game.collectedRooms)
+            assertTrue(level in store.load().collected)
+            assertFalse(game.rewardReady)
+            game.continueAfterWin()
+            assertEquals(level,game.world.level)
+            assertEquals(StageMode.LEVEL_PLAY,game.stageMode)
+            repeat(15) { game.tick(64) }
+            assertTrue(game.rewardReady)
+            game.continueAfterWin()
         }
+        assertEquals(StageMode.ROOM_GALLERY,game.stageMode)
         assertFalse(game.startFinale())
-        game.openGallery()
         for (level in RelayLevel.mainRooms.reversed()) {
             assertTrue(game.snapRoomIntoJigsaw(level))
             assertFalse(game.snapRoomIntoJigsaw(level))
@@ -257,6 +287,15 @@ class ChronosProgressTest {
         assertEquals(Homecoming.DONE, game.homecoming)
         assertEquals(time, game.elapsedMs)
         assertEquals(saved, store.load())
+
+        // A replay must lead to a playable second room, even with all four rewards already owned.
+        game.select(RelayLevel.ORCHARD)
+        game.loadedLevel = RelayLevel.ORCHARD
+        assertTrue(game.rewardReady)
+        game.continueAfterWin()
+        assertEquals(RelayLevel.SNOW,game.world.level)
+        assertFalse(game.world.won)
+        assertTrue(game.finaleShowcaseUnlocked)
     }
 
     @Test

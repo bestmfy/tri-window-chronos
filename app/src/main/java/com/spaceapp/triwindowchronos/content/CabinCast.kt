@@ -242,15 +242,14 @@ internal class CabinCast(
             part.move(0f,.0029f*max(0f,stride),stride*.0048f)
         }
         ribbon?.turn(roll=-22f+8f*sin(time*8f))
-        val showPiece = w.won && show in .32f..3.58f
+        val showPiece = w.won && show >= .12f
         if (award?.enabled != showPiece) award?.enabled = showPiece
         if (showPiece) {
-            val t = ((show-.32f)/3.26f).coerceIn(0f,1f)
-            val size = g.ramp(min(t*4,(1-t)*4))
+            val t = g.ramp(((show-.12f)/.83f).coerceIn(0f,1f))
             award?.apply {
-                move(.086f,-.246f+.030f*sin(t*PI.toFloat()),.201f)
-                turn(pitch=8f,yaw=40f*sin((t-.5f)*4f))
-                size(.015f+.58f*size)
+                move(0f,-.268f+.043f*t,.205f)
+                turn(pitch=8f,yaw=-36f*(1f-t)+10f*sin(time*1.1f)*t)
+                size(.015f+.65f*t)
             }
         }
         for ((i,flake) in flakes.withIndex()) {

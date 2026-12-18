@@ -123,7 +123,7 @@ internal class Woodwork(private val context: Context, private val art: CabinScen
             if (level!=LIGHT && level!=ORCHARD) add("cup")
             if (level==null || level==GEAR || level==HUB) addAll(listOf("gear","cradle","ice"))
             if (level==null || level==LIGHT || level==HUB) addAll(listOf("socket","sun","target","mirror","blue"))
-            if (level==HUB) add("hatch")
+            if (level==HUB) addAll(listOf("hatch","seed"))
         }
         for (p in pieces) add("objects",p)
         return parts to buffer.stream()

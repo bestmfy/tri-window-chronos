@@ -13,12 +13,12 @@ internal enum class Homecoming(val atMs: Long, val line: String, val cue: SoundC
     TODAY(2550, "一场雪，既浇了树，也装满了壶。", SoundCue.KNOCK),
     TOMORROW(4150, "齿轮又转起来了，带着灯上楼。", SoundCue.GROW),
     HOME(6350, "一束冬阳，点亮了四扇窗。", SoundCue.BELL),
-    THANKS(8250, "谢谢你，替我留住了明天。", SoundCue.STAGE_COMPLETE),
+    THANKS(8250, "谢谢你，替我点亮了回家的灯。", SoundCue.STAGE_COMPLETE),
     DONE(12200, "明日发条  ·  三时之屋"),
 }
 
 internal enum class Help(val button: String) {
-    OFF("提示"), IDEA("看这一步"), STEP("收起提示"),
+    OFF("提示"), IDEA("看这一步"), STEP("结束提示"),
 }
 
 enum class StageMode { LEVEL_PLAY, ROOM_GALLERY }
@@ -126,7 +126,17 @@ internal class ChronosSession {
 
     var help by mutableStateOf(Help.OFF)
         private set
-    val hintVisible get() = help == Help.STEP
+    var guideVisible by mutableStateOf(true)
+        private set
+    val hintVisible get() = guideVisible && help == Help.STEP
+
+    fun setGuideExpanded(expanded: Boolean) {
+        if (guideVisible == expanded) return
+        guideVisible = expanded
+        dismissHint()
+        clearStatus()
+        persist()
+    }
 
     var displayedToys by mutableIntStateOf(0)
     var recallId by mutableIntStateOf(0)
@@ -179,11 +189,28 @@ internal class ChronosSession {
         }
     }
 
-    fun nextRoomAfterWin(): RelayLevel? = when (world.level) {
-        RelayLevel.HUB -> null
-        RelayLevel.LIGHT -> RelayLevel.mainRooms.firstOrNull { it !in collectedRooms }
-        else -> RelayLevel.mainRooms.firstOrNull { it.number > world.level.number && it !in collectedRooms }
-            ?: RelayLevel.mainRooms.firstOrNull { it !in collectedRooms }
+    fun nextRoomAfterWin(): RelayLevel? {
+        if (world.finale) return null
+        val rooms = RelayLevel.mainRooms
+        // An old save with a finished clockhouse should still be playable in order.
+        if (finaleShowcaseUnlocked) return rooms.getOrNull(world.level.ordinal + 1)
+        return rooms.firstOrNull { it.number > world.level.number && it !in collectedRooms }
+            ?: rooms.firstOrNull { it !in collectedRooms }
+    }
+
+    // The room is already saved on arrival. Give the model time to rise before offering the next stop.
+    private var rewardLanded by mutableStateOf(false)
+    val rewardReady get() = stageReady && world.won && !world.finale && rewardLanded
+
+    fun continueAfterWin() {
+        if (!rewardReady || inputPaused) return
+        val next = nextRoomAfterWin()
+        if (next == null && !finaleShowcaseUnlocked) {
+            openGallery()
+            return
+        }
+        select(next ?: RelayLevel.HUB)
+        if (world.won) reset()
     }
 
     fun openGallery() {
@@ -233,7 +260,11 @@ internal class ChronosSession {
     var homecoming by mutableStateOf(Homecoming.ARRIVAL)
         private set
     var homecomingMs = 0L
-        private set
+        private set(value) {
+            field = value
+            // Recompose only when the miniature settles, not on every animation frame.
+            if (rewardLanded != (value >= 950L)) rewardLanded = value >= 950L
+        }
     private var effectSerial = 0
 
     fun playEffect(cue: SoundCue, era: Era = activeEra) {
@@ -278,6 +309,7 @@ internal class ChronosSession {
     }
 
     fun toggleHint() {
+        if (!guideVisible) return
         dragInstruction = null
         clearStatus()
         help = when (help) {
@@ -480,7 +512,7 @@ internal class ChronosSession {
         reset(level)
         if (paused != null) {
             resume(paused)
-            if (!world.won) feedback("接着上次的进度，小人在${world.robotEra.label}。")
+            if (!world.won) feedback("接着上次的进度，小人在${world.location(world.robotEra)}。")
         }
     }
 
@@ -518,7 +550,7 @@ internal class ChronosSession {
     fun restartRoom() {
         if (!stageReady || galleryShow) return
         reset()
-        feedback("本关已重开，小人回到了昨天。")
+        feedback("本关已重开，小人回到了${world.location(Era.PAST)}。")
     }
 
     /** Enters the hidden finale (only after all four rooms are assembled in the gallery). */
@@ -555,6 +587,7 @@ internal class ChronosSession {
         bestTimesMs = saved.bestTimesMs
         audioMuted = saved.audioMuted
         controlsSeen = saved.controlsSeen
+        guideVisible = saved.guideVisible
         reset(if (saved.currentLevel == RelayLevel.HUB && !finaleShowcaseUnlocked) RelayLevel.ORCHARD else saved.currentLevel)
         if (allMainRoomsCollected && !finaleShowcaseUnlocked) openGallery()
     }
@@ -568,6 +601,7 @@ internal class ChronosSession {
                 audioMuted = audioMuted,
                 bestTimesMs = bestTimesMs,
                 controlsSeen = controlsSeen,
+                guideVisible = guideVisible,
             ),
         )
     }

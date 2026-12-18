@@ -156,7 +156,7 @@ def gates(level, s):
         elif d == PAST:
             open_now = apple == BASKET
         elif d == TODAY:
-            open_now = (s[FLAGS] & DIVERTED and s[cell(d, JUG)] == LOAD + WATER
+            open_now = (not s[FLAGS] & POT_LIVE and s[cell(d, JUG)] == LOAD + WATER
                         and s[cell(d, COG)] == AXLE)
         else:
             ray = beam(4 if s[DAY] >= TOMORROW else 3, bool(s[FLAGS] & THAWED),
@@ -170,14 +170,21 @@ def gates(level, s):
 def controls(level, s):
     # The switches are not portable. Their side effects can cross the boundaries of
     # different kinds of objects, unlike picking an item up and placing it down.
-    if level == ORCHARD:
+    if level in (ORCHARD, HUB):
         t = bytearray(s)
         t[FLAGS] ^= POT_LIVE
         planted = t[FLAGS] & POT_LIVE
         for d in DAYS:
-            t[cell(d, APPLE)] = TREE if planted and d == TOMORROW else ABSENT
+            put(t, d, APPLE, TREE if planted and d == TOMORROW else ABSENT)
         yield (PAST, SEED, POT if planted else DISH, 0), t
-    if level in (SNOW, HUB):
+    if level == HUB:
+        t = bytearray(s)
+        t[FLAGS] ^= DIVERTED
+        pos = cell(TODAY, JUG)
+        if t[pos] in (STAND, STAND + WATER):
+            t[pos] = STAND + (WATER if t[FLAGS] & DIVERTED else 0)
+        yield (PAST, TROUGH, PRESS, 0), t
+    if level == SNOW:
         t = bytearray(s)
         t[FLAGS] ^= DIVERTED
         cup = t[FLAGS] & DIVERTED
@@ -266,6 +273,8 @@ def objects(level, s):
                             t[deck(d)] &= FOLDED
                             if t[cell(d, APPLE)] == DRAIN:
                                 t[deck(d)] |= FLOODED
+                        if level == HUB and d == TODAY and place == STAND and s[FLAGS] & DIVERTED:
+                            water = WATER
                         t[at] = target + water
                         for nxt in range(d + 1, 3):
                             t[cell(nxt, JUG)] = STAND

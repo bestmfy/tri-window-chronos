@@ -560,8 +560,8 @@ private class UnifiedStageScene(
             else indicate(w,carrying,landing,holding=false)
         }
         session.hoveredLabel = when {
-            pick?.day != null && bench.slot(pick)!=null -> if (pick.id==Piece.SEED) "昨天 · 树苗　轻捏种回花盆"
-                else "右架 · ${pick.day.label}的${label(w,pick)}　拖回原屋或紫箱"
+            pick?.day != null && bench.slot(pick)!=null -> if (pick.id==Piece.SEED) "${w.location(pick.day)} · 树苗　轻捏种回花盆"
+                else "右架 · ${w.location(pick.day)}的${label(w,pick)}　拖回原屋或紫箱"
             pick?.day != null -> w.describe(pick.id,pick.day)
             pick != null -> "保管箱 · ${label(w,pick)}　捏住拖到另一间屋"
             seat != null && selected != null -> seat.site.title
@@ -646,7 +646,8 @@ private class UnifiedStageScene(
         session.dragInstruction = when {
             move == null -> trayBlocked(w)
             result?.accepted == false -> result.message ?: "这里放不下。"
-            pick.id==Piece.SEED && w.planted && w.vault==null -> "${action}拔苗放上右架，箱外的金果会消失"
+            pick.id==Piece.SEED && w.planted && w.rooms.any { it.fruit.exists } -> "${action}拔苗放上右架，箱外的金果会消失"
+            w.finale -> "${action}放上右架 · 来自${w.location(checkNotNull(move.local.day))}"
             else -> "${action}放上右架 · 仍是${move.local.day?.label}的物件，会随过去改变"
         }
     }
@@ -663,7 +664,9 @@ private class UnifiedStageScene(
         toys?.freePeg(move.slot)
         bench.place(session.world,move)
         if (command==null) session.playEffect(SoundCue.KNOCK)
-        session.feedback("右架 · ${move.local.day?.label}的${label(session.world,move.local)}　只有紫箱能跨天。")
+        val origin = w.location(checkNotNull(move.local.day))
+        val rule = if (w.finale) "换房间需经过紫箱。" else "只有紫箱能跨天。"
+        session.feedback("右架 · ${origin}的${label(session.world,move.local)}　$rule")
     }
 
     /** Hovering a seat and releasing a drag use the very same rule check. No glow for a rejection. */
@@ -673,8 +676,8 @@ private class UnifiedStageScene(
         val result = cmd?.let { if (bench.isReturn(it)) RelayResult(w,true) else session.preview(it) }
         preview = landing?.takeIf { result?.accepted == true }
         val atRisk = result?.accepted==true && pick.id==Piece.SEED &&
-            w.rooms.any { it.fruit.exists } && result.world.rooms.none { it.fruit.exists } && w.vault == null
-        loss = if (atRisk) Pick(Era.FUTURE,Piece.APPLE) else null
+            w.rooms.any { it.fruit.exists } && result.world.rooms.none { it.fruit.exists }
+        loss = if (atRisk) Pick(Era.entries.first { w[it].fruit.exists },Piece.APPLE) else null
         val name = label(w,pick)
         val action = if (holding) "松手" else "轻捏"
         session.dragInstruction = when {
@@ -683,7 +686,7 @@ private class UnifiedStageScene(
             atRisk -> "${action}拔苗，箱外的金果会一同消失"
             pick.id == Piece.SEED -> if (w.planted) "${action}拔苗，移到浅碟" else "${action}种回花盆"
             cmd.stores -> "${action}保管 · $name"
-            else -> "$name　→　${cmd.era.label}的${cmd.target.title}"
+            else -> "$name　→　${w.location(cmd.era)}的${cmd.target.title}"
         }
     }
 
@@ -692,7 +695,7 @@ private class UnifiedStageScene(
         if (bench.isReturn(c)) {
             bench.remove(Pick(c.era,c.id))
             session.playEffect(SoundCue.KNOCK,c.era)
-            session.feedback("已放回${c.era.label}的${c.target.title}。")
+            session.feedback("已放回${session.world.location(c.era)}的${c.target.title}。")
             return
         }
         val result = session.execute(c)
@@ -797,7 +800,8 @@ private class UnifiedStageScene(
                     session.playEffect(SoundCue.WOBBLE,room ?: session.activeEra)
                     session.feedback(when {
                         pick.id==Piece.SEED -> if (w.planted) "树苗不用装箱，拉出花盆或轻捏即可。" else "轻捏树苗就能种回去。"
-                        pick.day != null && room != null && room != pick.day -> "跨天要先把物品放进紫色保管箱。"
+                        pick.day != null && room != null && room != pick.day -> if (w.finale)
+                            "换房间要先把物品放进紫色保管箱。" else "跨天要先把物品放进紫色保管箱。"
                         pick.day == null -> "物品还在保管箱里。靠近落点再松手。"
                         else -> "没放稳，${label(w,pick)}回到了原处。"
                     })

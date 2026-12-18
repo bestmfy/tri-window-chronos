@@ -96,7 +96,7 @@ internal class RoomDetails(private val a: CabinScene) {
             root.box(0f,g.TRAY_Y-.005f,g.TRAY_Z+.029f,g.RAIL_WIDTH,.003f,.002f,brassConduit)
             root.box(0f,.024f,.188f,.078f,.025f,.010f,midnight)
             datePlate(root,day,.024f,.191f)
-        } else {
+        } else if (level==SNOW) {
             datePlate(root,day,.297f*g.UNIT,1.862f*g.UNIT)
         }
         if (level==SNOW) {

@@ -17,7 +17,7 @@ object SeasonMechanisms {
         }
         LIGHT -> listOf(BRASS, GLASS)
         HUB -> when (day) {
-            PAST -> listOf(APPLE, TROUGH)
+            PAST -> listOf(SEED, APPLE, TROUGH)
             PRESENT -> listOf(JUG, COG)
             FUTURE -> listOf(APPLE, JUG, COG, BRASS, GLASS)
         }
@@ -93,6 +93,11 @@ object SeasonMechanisms {
 
     private fun RelayWorld.snowfall(): RelayWorld {
         val cup = !diverted
+        // The tower has one spout and one jug stand. The roots, upper cistern and
+        // counterweight are independent: turning the gutter cannot uproot a tree.
+        if (finale) return copy(diverted = cup).edit(PRESENT) { room ->
+            if (room.jug.site != STAND) room else room.copy(jug = Item(STAND, if (cup) Form.FULL else Form.DRY))
+        }
         return copy(diverted = cup).writeFrom(PAST) { d, r ->
             r.copy(
                 fruit = if (!cup && d == FUTURE) Item(TREE) else Item.missing,
@@ -101,7 +106,7 @@ object SeasonMechanisms {
                     cup && d == PRESENT -> Item(STAND, Form.FULL)
                     else -> Item(STAND)
                 },
-                water = !finale && (d == PAST || d == PRESENT && cup),
+                water = d == PAST || d == PRESENT && cup,
             )
         }
     }
@@ -116,7 +121,8 @@ object SeasonMechanisms {
     }
 
     private fun RelayWorld.placeJug(day: Era, to: Site, full: Boolean): RelayWorld = writeFrom(day) { d, r ->
-        val form = if (day == d && full) Form.FULL else Form.DRY
+        val bySpout = finale && day == PRESENT && to == STAND && diverted
+        val form = if (day == d && (full || bySpout)) Form.FULL else Form.DRY
         r.copy(jug = Item(if (d == day) to else STAND, form))
     }
 
@@ -174,7 +180,7 @@ object SeasonMechanisms {
         if (id !in controls(w.level, day)) return blocked("这间屋里没有能接住它的地方。")
         if (boxed) {
             if (v?.id != id || c.stores || !id.portable) return blocked()
-            if (day != v.sourceEra && w.item(id, day).exists) return blocked("${day.label}已经有一件了。可以放回${v.sourceEra.label}。")
+            if (day != v.sourceEra && w.item(id, day).exists) return blocked("${w.location(day)}已经有一件了。可以放回${w.location(v.sourceEra)}。")
         } else if (!visible(w, day, id)) return blocked()
         val item = if (boxed) checkNotNull(v).item else w.item(id, day)
         if (c.stores) {
@@ -208,7 +214,7 @@ object SeasonMechanisms {
             SEED -> {
                 val alive = to == POT
                 val orchard = base.copy(planted = alive).writeFrom(PAST) { d, r ->
-                    r.copy(fruit = if (alive && d == FUTURE) Item(TREE) else Item.missing)
+                    r.with(APPLE, if (alive && d == FUTURE) Item(TREE) else Item.missing)
                 }
                 accept(orchard, if (alive) SoundCue.GROW else SoundCue.REWRITE)
             }

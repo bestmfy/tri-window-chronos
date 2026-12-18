@@ -8,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayGuideTest {
+    @Test fun towerUsesSpatialNamesEvenWhenWalkingCarryingAndRequestingAHint() {
+        val dates = listOf("昨天","今天","明天","跨天")
+        machine.start(HUB).finish { w ->
+            val lines = mutableListOf(w.guideLine(true),w.clue(),machine.hint(w)?.label.orEmpty())
+            if (w.clearPath) lines += machine.advance(w,25L).guideLine(false)
+            for (day in Era.entries) {
+                lines += w.location(day)
+                for (id in SeasonMechanisms.controls(HUB,day)) {
+                    if (SeasonMechanisms.visible(w,day,id)) lines += w.describe(id,day)
+                }
+            }
+            for (line in lines) assertFalse(line,dates.any { line.contains(it) })
+        }
+        assertEquals("昨天",machine.start(ORCHARD).location(PAST))
+    }
+
     @Test fun observationAndExactCommandAreTwoSeparateChoices() {
         val session=ChronosSession()
         session.loadedLevel=ORCHARD
@@ -62,7 +78,7 @@ class PlayGuideTest {
     }
 
     @Test fun noImaginaryBasketAfterTheFruitWasRewritten() {
-        val w=machine.start(HUB).act(PAST,TROUGH).copy(robotEra=FUTURE)
+        val w=machine.start(HUB).act(PAST,SEED,DISH).copy(robotEra=FUTURE)
         assertFalse(w.rooms.any { it.fruit.exists })
         assertTrue(w.clue().contains("树"))
         assertFalse(w.clue().contains("篮"))

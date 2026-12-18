@@ -41,7 +41,7 @@ internal object PropDrop {
         if (id.switch) return null
         val from = parked?.let { g.trayPoint(it,id,w.level) } ?: source(w,pick,rooms)
         if (id == Piece.SEED && pick.day == Era.PAST && w.planted &&
-            g.uprooted(from, hand, rooms.getValue(Era.PAST))) {
+            g.uprooted(from, hand, rooms.getValue(Era.PAST), w.level)) {
             val command = transplant(w)
             val dish = aim(w,command,rooms)
             return Landing(command, dish, g.screenDist(hand,dish))

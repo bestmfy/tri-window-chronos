@@ -106,13 +106,13 @@ data class RelayCommand(val era: Era, val id: Piece, val target: Site, val unbox
     val stores get() = target == Site.VAULT
     val source get() = if (unbox) null else era
     fun label(w: RelayWorld): String {
-        val day = era.label
+        val day = w.location(era)
         val name = (if (unbox) w.vault?.item else w.item(id, era))?.label(id) ?: id.title
         return when {
             stores -> "把${day}的${name}放进紫色保管箱"
             unbox -> "把箱里的${name}放到${day}的${target.title}"
-            id == Piece.SEED && target == Site.DISH -> "轻捏昨天的树苗，或把它拔出花盆"
-            id == Piece.SEED -> "轻捏树苗，种回昨天的花盆"
+            id == Piece.SEED && target == Site.DISH -> "轻捏${day}的树苗，或把它拔出花盆"
+            id == Piece.SEED -> "轻捏树苗，种回${day}的花盆"
             target == Site.SPIN -> "轻捏${day}的$name，转动九十度"
             id.switch -> "轻捏${day}的$name"
             target == Site.WELL -> "把${day}的水倒进水井"
@@ -144,7 +144,7 @@ data class RelayWorld(
 ) {
     operator fun get(day: Era) = rooms[day.ordinal]
     fun item(id: Piece, day: Era) = when {
-        id == Piece.SEED && level == RelayLevel.ORCHARD && day == Era.PAST ->
+        id == Piece.SEED && (level == RelayLevel.ORCHARD || finale) && day == Era.PAST ->
             if (planted) Item.plantedSeed else Item.liftedSeed
         else -> get(day).get(id)
     }
@@ -152,8 +152,8 @@ data class RelayWorld(
     val finale get() = level == RelayLevel.HUB
     val onMove get() = robotWalkMs > 0 && !won
     val grown get() = when (level) {
-        RelayLevel.ORCHARD -> planted
-        RelayLevel.SNOW, RelayLevel.HUB -> !diverted
+        RelayLevel.ORCHARD, RelayLevel.HUB -> planted
+        RelayLevel.SNOW -> !diverted
         else -> false
     }
     val clearPath get() = !won && (onMove || isDayOpen(robotEra))

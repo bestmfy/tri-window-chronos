@@ -146,8 +146,8 @@ internal object StageGeometry {
     /** The pot, not the tiny receiving saucer, is the reference for a pull.
      * The root must clear the rim. A stationary pinch is handled separately.
      * Keep the vault out of this gesture: plants cannot travel through it. */
-    fun uprooted(from: Vector3, hand: Vector3, room: EraAnimState): Boolean =
-        !isVaultDrop(hand) && dist(from,hand) >= .029f * room.scale
+    fun uprooted(from: Vector3, hand: Vector3, room: EraAnimState, level: RelayLevel): Boolean =
+        !isVaultDrop(hand, level) && dist(from,hand) >= .029f * room.scale
 
     fun isVaultDrop(stagePos: Vector3, level: RelayLevel = ORCHARD): Boolean {
         val v = vaultPos(level)
@@ -536,7 +536,8 @@ internal object StageGeometry {
                 else pt(0f,.808f,1.820f)
             STAND -> when {
                 final && day==FUTURE -> pt(.695f,.908f,1.834f)
-                w.level==GEAR || final -> pt(-1.183f,2.650f,.082f)
+                final -> pt(-.702f,2.650f,.082f)
+                w.level==GEAR -> pt(-1.183f,2.650f,.082f)
                 else -> pt(1.084f,2.497f,-.015f)
             }
             LOAD -> loadPoint(w)

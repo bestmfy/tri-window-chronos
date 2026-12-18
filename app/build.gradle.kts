@@ -12,8 +12,8 @@ android {
         applicationId = "com.spaceapp.triwindowchronos"
         minSdk = 35
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0-rc.3"
+        versionCode = 10
+        versionName = "1.0-rc.4"
         ndk { abiFilters.add("arm64-v8a") }
     }
 

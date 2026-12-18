@@ -167,9 +167,13 @@ internal fun ChronosStageWindow(session: ChronosSession) {
             UtilityCard(session, Modifier.align(Alignment.CenterEnd).padding(end=188.dp))
         } else if (session.stageMode == StageMode.ROOM_GALLERY) {
             VignetteRibbon(session,top)
+        } else if (session.world.won && !session.world.finale && session.stageReady) {
+            RoomReward(session, top)
         } else {
             VignetteHeader(session,top)
-            VignetteRibbon(session,Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+            if (session.guideVisible || session.world.won || !session.stageReady) {
+                VignetteRibbon(session,Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+            }
         }
     }
 }
@@ -213,6 +217,10 @@ private fun VignetteHeader(session:ChronosSession, modifier:Modifier) {
             when {
                 session.galleryShow -> Action("回到藏馆") { session.openGallery() }
                 else -> {
+                    if (!w.won) {
+                        if (!session.guideVisible) Action("展开提示") { session.setGuideExpanded(true) }
+                        Action("选关") { session.showPanel(UtilityPanel.LEVELS) }
+                    }
                     Action("拼图 ${session.collectedRooms.size}/4",accent=session.allMainRoomsCollected) { session.openGallery() }
                     if (!w.won) Action(if (session.queued==null) "撤回" else "取消下一步",session.canUndo) { session.undo() }
                     Action("重来",session.stageReady) { session.showPanel(UtilityPanel.RESTART) }
@@ -234,6 +242,38 @@ private val RelayLevel.tabName get() = when (this) {
     RelayLevel.HUB -> "终章"
 }
 
+@Composable
+private fun RoomReward(session: ChronosSession, modifier: Modifier) {
+    val next = session.nextRoomAfterWin()
+    val count = session.collectedRooms.size
+    val action = when {
+        next != null -> "下一关 · ${next.tabName}"
+        session.finaleShowcaseUnlocked -> "进入终章"
+        else -> "拼出双层钟楼"
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(Modifier.scale(2.12f).clip(RoundedCornerShape(30.dp)).background(vellum)
+            .padding(horizontal=22.dp,vertical=10.dp),
+            horizontalArrangement=Arrangement.spacedBy(18.dp), verticalAlignment=Alignment.CenterVertically) {
+            Column {
+                Text("已收藏 · ${session.world.level.tabName}小屋", style=PicoTheme.typography.headlineMedium, color=pineInk)
+                Text("小屋 $count/4    用时 ${formatDuration(session.elapsedMs)}", style=PicoTheme.typography.titleMedium, color=mossInk)
+            }
+            if (session.rewardReady) {
+                Button(onClick={ session.continueAfterWin() },
+                    colors=ButtonDefaults.buttonColors(containerColor=pineInk, contentColor=victoryGold)) {
+                    Text(action, style=PicoTheme.typography.titleLarge)
+                }
+            } else {
+                Text("小屋入藏中…", style=PicoTheme.typography.titleLarge, color=mossInk)
+            }
+            if (next != null) Action("看收藏") { session.openGallery() }
+            Action("重来") { session.showPanel(UtilityPanel.RESTART) }
+            Action("选关") { session.showPanel(UtilityPanel.LEVELS) }
+        }
+    }
+}
+
 /** One compact status line is reserved for real feedback, a requested observation or a celebration. */
 @Composable
 private fun VignetteRibbon(
@@ -245,8 +285,7 @@ private fun VignetteRibbon(
     val pending = session.collectedRooms-session.assembledRooms
     val open = session.finaleShowcaseUnlocked
     val ready = session.sceneReady
-    val next = if (gallery) RelayLevel.mainRooms.firstOrNull { it !in session.collectedRooms }
-        else session.nextRoomAfterWin()
+    val next = RelayLevel.mainRooms.firstOrNull { it !in session.collectedRooms }
     fun destination(level: RelayLevel) = (if (session.hasRun(level)) "继续" else "去") + level.tabName
     val hint = if (session.hintVisible && !w.clearPath && !gallery) session.hint else null
     val restored = session.collectedRooms.size
@@ -254,7 +293,11 @@ private fun VignetteRibbon(
         !ready -> {
             val work = session.unpackingModels?.let { (n,total) -> "取出零件  $n/$total" }
                 ?: "装配小屋  ${session.preparedParts.coerceIn(0,3)+1}/4"
-            val message = if (gallery) "打开藏馆" else w.level.opening
+            val message = when {
+                gallery -> "打开藏馆"
+                !session.guideVisible -> w.level.tabName
+                else -> w.level.opening
+            }
             "$message    $work"
         }
         gallery && open && session.canWatchEnding -> "四间小屋，四段回忆"
@@ -262,10 +305,8 @@ private fun VignetteRibbon(
         gallery && restored==0 -> "每过一关，就能带回一间小屋。"
         gallery && pending.isEmpty() && restored==3 -> "还差${next?.tabName}这一间。"
         gallery && pending.isEmpty() -> "去带回下一间小屋。"
-        gallery -> session.statusBanner ?: session.hoveredLabel ?: "把小屋拖进金色空位，也可以轻捏小屋拼入。"
+        gallery -> session.statusBanner ?: session.hoveredLabel ?: "按金点数配对，拖入窗景或轻捏小屋。"
         w.won && w.finale -> session.homecoming.line
-        w.won && session.allMainRoomsCollected && !open -> "四间小屋集齐了，去藏馆拼出你的钟楼。"
-        w.won -> "${w.level.tabName} · 到家了    ${formatDuration(session.elapsedMs)}    拼图 $restored/4"
         session.dragInstruction!=null -> session.dragInstruction.orEmpty()
         session.statusIsWarning -> session.statusBanner.orEmpty()
         session.hoveredLabel!=null && session.help==Help.OFF -> session.hoveredLabel.orEmpty()
@@ -292,7 +333,7 @@ private fun VignetteRibbon(
             horizontalArrangement=Arrangement.spacedBy(13.dp),verticalAlignment=Alignment.CenterVertically) {
             if (gallery) Text("时之藏馆  ${session.assembledRooms.size}/4",
                 style=PicoTheme.typography.titleLarge,color=pineInk)
-            Action("选关",accent=true) { session.showPanel(UtilityPanel.LEVELS) }
+            if (gallery || w.won) Action("选关",accent=true) { session.showPanel(UtilityPanel.LEVELS) }
             Text(line,modifier=Modifier.weight(1f,fill=false).widthIn(max=371.dp),style=PicoTheme.typography.titleLarge,
                 color=if (session.statusIsWarning) brick else pineInk)
             when {
@@ -307,13 +348,9 @@ private fun VignetteRibbon(
                     Action("再看演出") { session.replayHomecoming() }
                     if (!session.galleryShow) Action("回藏馆") { session.openGallery() }
                 }
-                w.won && !w.finale -> {
-                    if (next!=null) Action(destination(next),accent=true) { session.select(next) }
-                    if (open) Action("进入终章") { session.startFinale() } else Action("去拼小屋") { session.openGallery() }
-                }
-                !w.won && !w.clearPath -> {
-                    if (session.help==Help.IDEA) Action("收起") { session.dismissHint() }
-                    Action(session.help.button) { session.toggleHint() }
+                !w.won -> {
+                    if (!w.clearPath) Action(session.help.button) { session.toggleHint() }
+                    Action("收起") { session.setGuideExpanded(false) }
                 }
             }
             if (gallery) {
@@ -368,6 +405,7 @@ private fun UtilityCard(session: ChronosSession, modifier: Modifier) {
             Text(if (all) "清空全部进度？" else "重开${w.level.tabName}？",
                 style=PicoTheme.typography.headlineMedium,color=if (all) brick else pineInk)
             Text(if (all) "清除所有小屋、拼图、纪录和暂存的关卡，恢复默认设置。此操作无法撤回。"
+                else if (w.finale) "小人回到左下花房，道具归位。已拼好的钟楼和纪录会保留。"
                 else "小人回到昨天，道具归位。已获得的小屋、拼图和最佳纪录都会保留。",
                 style=PicoTheme.typography.titleMedium,color=pineInk)
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {

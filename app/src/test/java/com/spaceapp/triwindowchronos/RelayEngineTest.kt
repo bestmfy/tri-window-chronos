@@ -15,7 +15,7 @@ class RelayEngineTest {
     }
 
     @Test fun allChaptersStartYesterdayAndEachGateMakesOneAndOnlyOneCrossing() {
-        val lengths = mapOf(ORCHARD to 3, SNOW to 6, GEAR to 8, LIGHT to 8, HUB to 15)
+        val lengths = mapOf(ORCHARD to 3, SNOW to 6, GEAR to 8, LIGHT to 8, HUB to 16)
         for (level in RelayLevel.entries) {
             val start = machine.start(level)
             assertFalse(start.clearPath)
@@ -189,11 +189,54 @@ class RelayEngineTest {
         assertTrue(free.finish().isNotEmpty())
     }
 
+    @Test fun towerSproutAndSpoutHaveSeparateEffectsAndTheBasketDoesNotTeleport() {
+        val start = machine.start(HUB)
+        assertEquals(POT, start.item(SEED,PAST).site)
+        assertTrue(SeasonMechanisms.visible(start,PAST,SEED))
+        assertFalse(start.item(SEED,PRESENT).exists || start.item(SEED,FUTURE).exists)
+        start.block(PAST,SEED,VAULT)
+        val wet = start.act(PAST,TROUGH)
+        assertTrue(wet.grown && wet[PRESENT].jug.wet)
+        assertEquals(start[FUTURE].fruit,wet[FUTURE].fruit)
+        val bare = wet.act(PAST,SEED,DISH)
+        assertFalse(bare.grown)
+        assertTrue(bare.rooms.none { it.fruit.exists })
+        assertEquals(wet[PRESENT].jug,bare[PRESENT].jug)
+        val restored = bare.act(PAST,SEED,POT)
+        assertEquals(wet.rooms,restored.rooms)
+        val saved = restored.act(FUTURE,APPLE,VAULT).act(PAST,SEED,DISH)
+        assertEquals(APPLE,saved.vault?.id)
+        assertTrue(saved.rooms.none { it.fruit.exists })
+        val misplaced = start.act(PRESENT,JUG,LOAD).act(PAST,TROUGH)
+        assertEquals(Item(LOAD),misplaced[PRESENT].jug)
+        assertTrue(misplaced.act(PRESENT,JUG,STAND)[PRESENT].jug.wet)
+        saved.finish()
+        misplaced.finish()
+    }
+
+    @Test fun towerLiftBlockedOnlyByBranchesCanRecoverEvenIfTheHarvestWasLost() {
+        val blocked = machine.start(HUB).act(FUTURE,APPLE,VAULT).act(PAST,APPLE,BASKET,true).cross()
+            .act(PAST,TROUGH).act(FUTURE,BRASS,SPIN).act(FUTURE,BRASS,NW)
+            .act(FUTURE,COG,VAULT).act(PRESENT,COG,AXLE,true).act(PRESENT,JUG,LOAD)
+        assertTrue(blocked.loaded(blocked[PRESENT]))
+        assertFalse(blocked.clearPath)
+        val saved = blocked.act(PAST,APPLE,VAULT).act(PAST,SEED,DISH)
+        assertTrue(saved.clearPath)
+        saved.cross().finish()
+        val lost = blocked.act(PAST,SEED,DISH)
+        assertTrue(lost.clearPath)
+        assertFalse(lost.clue().contains("种回"))
+        assertFalse(lost.guideLine(true).contains("种回"))
+        assertEquals(RelayCommand(PAST,SEED,POT),lost.cross().finish().first())
+    }
+
     @Test fun theLiftChangesTheSourceAndReusesTheFruitAndTheWaterBelow() {
         var w = machine.start(HUB)
         w.block(FUTURE,BRASS,VAULT)
         w.block(FUTURE,COG,VAULT)
         w = w.act(FUTURE,APPLE,VAULT).act(PAST,TROUGH).act(PAST,APPLE,BASKET,true).cross()
+        assertTrue(w.grown)
+        w = w.act(PAST,APPLE,VAULT).act(PAST,SEED,DISH).act(PAST,APPLE,BASKET,true)
         assertFalse(w.grown)
         assertTrue(w[PRESENT].jug.wet)
         w = w.act(FUTURE,BRASS,SPIN).act(FUTURE,BRASS,NW)

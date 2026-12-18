@@ -6,10 +6,12 @@ import com.spaceapp.triwindowchronos.RelayLevel.*
 import com.spaceapp.triwindowchronos.Site.*
 
 internal val Era.roomLabel get() = when (this) {
-    PAST -> "左下 · 昨天"
-    PRESENT -> "右下 · 今天"
-    FUTURE -> "楼上 · 明天"
+    PAST -> "左下花房"
+    PRESENT -> "右下工坊"
+    FUTURE -> "右上钟室"
 }
+
+internal fun RelayWorld.location(day: Era): String = if (finale) day.roomLabel else day.label
 
 internal val RelayLevel.opening get() = when (this) {
     ORCHARD -> "三间小屋，同一个地方的三天。"
@@ -20,6 +22,11 @@ internal val RelayLevel.opening get() = when (this) {
 }
 
 internal fun RelayWorld.guideLine(learned: Boolean): String = when {
+    finale && onMove -> when (robotEra) {
+        PAST -> "小人正穿过连廊，前往右下工坊。"
+        PRESENT -> "小人正乘升降台前往右上钟室。"
+        FUTURE -> "灯亮了，小人正走向左上小屋。"
+    }
     onMove -> if (robotEra == FUTURE) "最后一段路了。" else "小人正从${robotEra.label}走向${robotEra.next?.label}。"
     level == ORCHARD && !planted && vault == null && rooms.none { it.fruit.exists } ->
         "树和金果一起消失了。再轻捏树苗，就能种回去。"
@@ -34,8 +41,11 @@ internal fun RelayWorld.guideLine(learned: Boolean): String = when {
         "篮子动了一下，又升了回去。"
     level == GEAR && robotEra == PRESENT && this[PRESENT].jug.wet && this[PRESENT].jug.site == LOAD &&
         this[PRESENT].cog.site == AXLE -> "绳子拉紧了。棘爪还咬着齿，摇轮锁住了。"
+    finale && robotEra != PRESENT && !planted && vault?.id != APPLE && rooms.none { it.fruit.exists } ->
+        "树和金果一起消失了。左下的树苗还能种回去。"
+    finale && robotEra == PRESENT && grown -> "右下的绞盘被树枝卡住了。"
     finale && robotEra == FUTURE -> "灯随升降台上楼了。小人要从楼上右侧走到左侧。"
-    vault != null -> "箱里留着${vault.sourceEra.label}的${vault.item.label(vault.id)}。"
+    vault != null -> "箱里留着${location(vault.sourceEra)}的${vault.item.label(vault.id)}。"
     level == SNOW && robotEra == PAST -> "红把手可以轻捏。小人找到落脚处就会出发。"
     else -> level.goal
 }
@@ -46,9 +56,11 @@ internal fun RelayWorld.clue(): String {
     val room = get(day)
     val stored = vault
     if (stored?.id == JUG && !stored.item.wet) {
+        if (finale) return "壶里是空的。右下的壶座能接到左下的雪水吗？"
         return if (level == GEAR) "空壶很轻，炉边的滴槽里有水吗？" else "壶里是空的。雪化的时候，壶在哪里？"
     }
     if (stored != null && item(stored.id, day).exists) {
+        if (finale) return "这间屋已有一件。放回${stored.sourceEra.roomLabel}，箱子就空了。"
         return "同一天放不下两份相同的东西。放回${stored.sourceEra.label}，箱子就空了。"
     }
     return when (level) {
@@ -78,10 +90,16 @@ internal fun RelayWorld.clue(): String {
             else -> "从日轮倒着看，找一条能绕过挡板、只拐两次弯的路。"
         }
         HUB -> when {
-            day == PAST -> "昨天的绳篮能抬起闸门。树和壶却在争同一槽雪。"
-            day == PRESENT && grown -> "树枝卡进了绞盘。改动雪的去向之前，先想想要留下什么。"
+            day != PRESENT && !planted && stored?.id != APPLE && rooms.none { it.fruit.exists } ->
+                "左下的花盆空了。把树苗种回去，再看看右上的枝头。"
+            day == PAST && planted && stored?.id == APPLE -> "金果安全了。左下的树苗和右下的树枝有什么关系？"
+            day == PAST -> "左下的绳篮连着闸门。右上的金果能留下来吗？"
+            day == PRESENT && grown && stored?.id == APPLE -> "金果已经保住了。左下的树苗和右下的树枝有什么关系？"
+            day == PRESENT && grown -> "右下的树枝卡住了绞盘。左下的树苗拔起时，金果放哪儿才安全？"
+            day == PRESENT && room.jug.site == LOAD && !room.jug.wet -> "空壶太轻。先把壶放回右下的壶座。"
+            day == PRESENT && !diverted && !room.jug.wet -> "左下的雪水流向花盆。水槽另一端通往哪里？"
             day == PRESENT && !thawed -> "看看楼上的冰，哪束光能照到它下面的铜板？"
-            day == PRESENT && room.cog.site != AXLE -> "楼上松动的齿轮，正好能填上今天绞盘的缺口。"
+            day == PRESENT && room.cog.site != AXLE -> "楼上松动的齿轮，正好能填上右下绞盘的缺口。"
             day == PRESENT -> "升降台比空篮重。雪融成的水在哪里？"
             !room.water -> floodClue()
             else -> "灯随升降台上楼。让横着进来的光，落在连着左侧吊桥的日轮上。"
@@ -90,9 +108,15 @@ internal fun RelayWorld.clue(): String {
 }
 
 private fun RelayWorld.floodClue(): String = when {
+    finale && get(FUTURE).fruit.site == DRAIN -> when {
+        vault?.item?.wet == true -> "井底已经堵好。箱里的水要倒在哪里？"
+        this[PRESENT].jug.wet -> "升降台已经到顶。右下的水还能用在哪里？"
+        else -> "井底已经堵好。看看右下的壶座和左下的水槽。"
+    }
     get(FUTURE).fruit.site == DRAIN -> if (vault?.id==JUG && vault.item.wet)
         "井口没有漏水了。时间停在箱里的那壶水上。" else "明天的壶空了。能不能让水跳过这一夜？"
     vault?.id == APPLE -> "圆孔会漏水。箱子里那件东西是什么形状？"
+    finale && rooms.none { it.fruit.exists } -> "左下的树苗还能种回去，右上才会再结果。"
     rooms.none { it.fruit.exists } -> "想找一个圆塞子。昨天的雪流到树根时，明天的树上有什么？"
     finale && get(PAST).fruit.site == BASKET ->
         "井底有个圆孔。楼下绳篮里的东西，小人还需要吗？"
@@ -103,11 +127,11 @@ internal fun RelayWorld.describe(id: Piece, day: Era): String {
     val obj = item(id, day)
     val name = obj.label(id)
     return when {
-        id.mirror -> "${day.label} · $name　轻捏转向，长捏选中或拖动"
-        id.switch -> "${day.label} · $name　轻捏或拨动"
-        id == SEED && planted -> "昨天 · 树苗　轻捏或拉出花盆即可拔起"
-        id == SEED -> "昨天 · 树苗　轻捏种回花盆"
+        id.mirror -> "${location(day)} · $name　轻捏转向，长捏选中或拖动"
+        id.switch -> "${location(day)} · $name　轻捏或拨动"
+        id == SEED && planted -> "${location(day)} · 树苗　轻捏或拉出花盆即可拔起"
+        id == SEED -> "${location(day)} · 树苗　轻捏种回花盆"
         finale && obj.frozen -> "冰把齿轮冻在了铜板上"
-        else -> "${day.label} · $name　捏住拖动"
+        else -> "${location(day)} · $name　捏住拖动"
     }
 }

@@ -140,6 +140,7 @@ internal class ToyPlayground(
                 box(x, -0.004f, 0f, 0.104f, 0.005f, 0.104f, holly)
                 box(x, -0.002f, 0f, 0.052f, 0.003f, 0.052f, brassConduit).turn(yaw = 45f)
                 box(x, -0.017f, 0.074f, 0.010f, 0.010f, 0.002f, candle).turn(roll = 45f)
+                if (level == RelayLevel.HUB) continue
                 for (day in Era.entries) {
                     val badge = group(x,-.0165f,.074f)
                     badge.box(0f,0f,0f,.068f,.023f,.005f,midnight)

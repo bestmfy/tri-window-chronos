@@ -64,6 +64,7 @@ internal object WinterPlan {
             if (wet != null && !w[PRESENT].jug.exists) return save(wet, JUG)
             if (wet == PAST) return save(PAST, JUG)
             if (w.finale && !w[PRESENT].jug.exists) return save(checkNotNull(first(JUG)), JUG)
+            if (w.finale && w[PRESENT].jug.site == LOAD) return move(PRESENT, JUG, STAND)
             if (w.finale) return change()
             return transfer(JUG, PAST, DRIP)
         }
@@ -97,6 +98,23 @@ internal object WinterPlan {
             return save(checkNotNull(wet), JUG)
         }
 
+        // Restore the tower's single harvest even when a player pulled the seed first.
+        // A jug in the basket has to return to the spout before it can catch water.
+        fun towerBridge(): RelayCommand {
+            if (w[FUTURE].fruit.site != DRAIN) {
+                if (vault?.id != APPLE && first(APPLE) == null) return move(PAST, SEED, POT)
+                return transfer(APPLE, FUTURE, DRAIN)
+            }
+            if (vault?.id == JUG && vault.item.wet) return send(FUTURE, WELL)
+            if (vault?.id == JUG && !w[PRESENT].jug.exists) return send(PRESENT, STAND)
+            if (vault != null) return clear()
+            if (w[FUTURE].jug.wet) return move(FUTURE, JUG, WELL)
+            if (w[PRESENT].jug.wet) return save(PRESENT, JUG)
+            if (!w[PRESENT].jug.exists) return save(FUTURE, JUG)
+            if (w[PRESENT].jug.site == LOAD) return move(PRESENT, JUG, STAND)
+            return change()
+        }
+
         return when (w.level) {
             ORCHARD -> when {
                 vault != null && w.planted -> move(PAST, SEED, DISH)
@@ -126,25 +144,19 @@ internal object WinterPlan {
                 else -> weight()
             }
             LIGHT -> Sunlight.next(w, d)
-            HUB -> when (d) {
-                PAST -> when {
-                    vault?.id == APPLE && !w.diverted -> change()
-                    vault?.id == APPLE && !w[PAST].fruit.exists -> send(PAST, BASKET)
-                    vault != null -> clear()
-                    first(APPLE) == null -> change()
-                    else -> transfer(APPLE, PAST, BASKET)
-                }
-                PRESENT -> when {
-                    !w.diverted && vault?.id == APPLE -> change()
-                    !w.diverted && vault != null -> clear()
-                    !w.diverted && first(APPLE) != null -> save(checkNotNull(first(APPLE)), APPLE)
-                    !w.diverted -> change()
-                    vault?.id == APPLE -> send(FUTURE, DRAIN)
-                    !w.thawed -> Sunlight.next(w, FUTURE)
-                    w[PRESENT].cog.site != AXLE -> transfer(COG, PRESENT, AXLE)
-                    else -> weight()
-                }
-                FUTURE -> if (!w[d].water) floatBridge() else Sunlight.next(w, FUTURE)
+            HUB -> when {
+                d == FUTURE -> if (!w[d].water) towerBridge() else Sunlight.next(w, FUTURE)
+                w.planted && vault?.id == APPLE -> move(PAST, SEED, DISH)
+                w.planted && vault != null -> clear()
+                w.planted && first(APPLE) != null -> save(checkNotNull(first(APPLE)), APPLE)
+                w.planted -> move(PAST, SEED, DISH)
+                d == PAST && vault?.id != APPLE && first(APPLE) == null -> move(PAST, SEED, POT)
+                d == PAST -> transfer(APPLE, PAST, BASKET)
+                vault?.id == APPLE -> send(FUTURE, DRAIN)
+                !w.diverted -> change()
+                !w.thawed -> Sunlight.next(w, FUTURE)
+                w[PRESENT].cog.site != AXLE -> transfer(COG, PRESENT, AXLE)
+                else -> weight()
             }
         }
     }

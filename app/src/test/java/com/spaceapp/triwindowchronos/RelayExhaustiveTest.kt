@@ -101,7 +101,7 @@ class RelayExhaustiveTest {
             ORCHARD -> check(shortest==3)
             SNOW -> check(shortest==6)
             GEAR -> check(shortest==8)
-            HUB -> check(shortest in 13..15)
+            HUB -> check(shortest == 16) { "Tower representative path length: $shortest" }
             else -> error("Unfactored optics")
         }
         println("SEARCH $l states=${reached.size} wins=$wins min=$shortest certified=${solved.size}")

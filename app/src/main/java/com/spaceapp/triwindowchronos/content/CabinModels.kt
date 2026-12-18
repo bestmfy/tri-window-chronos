@@ -6,7 +6,7 @@ import com.spaceapp.triwindowchronos.RelayLevel.*
 internal object CabinModels {
     private val common = setOf("wall_clock.glb","clockwork_robot.glb")
     private val garden = setOf("apple_tree.glb","sprout.glb","planter_pot_wet.glb","planter_pot.glb","golden_fruit.glb")
-    val gallery = common + garden + setOf("jigsaw_pedestal.glb","chronos_crystal.glb",
+    val gallery = common + garden + setOf("chronos_crystal.glb",
         "stage_aura_gold.glb","stage_aura_cyan.glb","target_aura_green.glb")
 
     fun stage(world: RelayWorld) = buildSet {
