@@ -13,6 +13,7 @@ data class ProgressSnapshot(
     val bestTimesMs: Map<RelayLevel, Long> = emptyMap(),
     val controlsSeen: Boolean = false,
     val guideVisible: Boolean = true,
+    val openingSeen: Boolean = false,
 )
 
 /**
@@ -37,6 +38,7 @@ internal object ProgressCodec {
     private const val KEY_BEST: String = "best"
     private const val KEY_CONTROLS: String = "controls"
     private const val KEY_GUIDE: String = "guide"
+    private const val KEY_OPENING = "opening"
     private const val MAX_BEST_MS: Long = 86_400_000L
 
     fun encode(snapshot: ProgressSnapshot): String {
@@ -58,7 +60,9 @@ internal object ProgressCodec {
             "$KEY_MUTED=${snapshot.audioMuted}",
             "$KEY_BEST=$bestText",
             "$KEY_CONTROLS=${snapshot.controlsSeen}",
-        ).joinToString("\n") + if (snapshot.guideVisible) "" else "\n$KEY_GUIDE=false"
+        ).joinToString("\n") +
+            (if (snapshot.guideVisible) "" else "\n$KEY_GUIDE=false") +
+            (if (snapshot.openingSeen) "\n$KEY_OPENING=true" else "")
     }
 
     fun decode(text: String?): ProgressSnapshot {
@@ -97,6 +101,7 @@ internal object ProgressCodec {
                 bestTimesMs = bestTimesMs,
                 controlsSeen = controlsSeen,
                 guideVisible = !fields[KEY_GUIDE].equals("false", ignoreCase = true),
+                openingSeen = fields[KEY_OPENING].equals("true",ignoreCase=true),
             )
         } catch (_: Exception) {
             ProgressSnapshot()

@@ -77,7 +77,7 @@ internal fun UnifiedChronosViewport(
     val density = LocalDensity.current.density
     val world = session.world
     val scaleMult = session.stageScaleMultiplier
-    val focusZoom = session.focusZoomMultiplier
+    val focusZoom = if (session.opening!=null && session.opening!=Opening.READY) 1f else session.focusZoomMultiplier
     val scene = remember { UnifiedStageScene(context, session) }
 
     DisposableEffect(scene) {
@@ -109,20 +109,12 @@ internal fun UnifiedChronosViewport(
 
     BoxWithConstraints(modifier) {
         val converter = LocalPhysicalLengthConverter.current
-        val depth = 1320.dp
-        val halfW = converter.dpToLength(maxWidth, LengthUnit.Meters) * 0.5f
-        val halfH = converter.dpToLength(maxHeight, LengthUnit.Meters) * 0.5f
-        val halfD = converter.dpToLength(depth, LengthUnit.Meters) * 0.5f
-
-        val env = StageGeometry.displayEnvelope(focusZoom, world.level)
-        val maxSafeScale = minOf(
-            (halfW * 0.92f) / env.halfX,
-            (halfH * StageGeometry.clearForHud(world.level,focusZoom)) / env.halfY,
-            (halfD * 0.90f) / env.halfZ,
-            1.65f,
-        ).coerceAtLeast(0.28f)
-        val desiredScale = maxSafeScale * (scaleMult / 1.18f)
-        val effectiveStageScale = desiredScale.coerceIn(0.28f, maxSafeScale)
+        val volume = if (world.finale) StageGeometry.towerVolume else StageGeometry.rowVolume
+        val depth = volume.viewportDepth.dp
+        val effectiveStageScale = StageGeometry.stageScale(
+            world.level,focusZoom,scaleMult,maxWidth.value,maxHeight.value,
+            converter.dpToLength(1.dp,LengthUnit.Meters),
+        )
 
         SpatialView(
             modifier = Modifier
@@ -191,6 +183,7 @@ private class UnifiedStageScene(
     private var mounted: RelayLevel? = null
     private var workshop: WorkshopScene? = null
     private var tower: ClockhouseScene? = null
+    private var prologue: OrchardOpening? = null
     private var toys: ToyPlayground? = null
     private var cast: CabinCast? = null
     private val bench = Workbench()
@@ -282,12 +275,15 @@ private class UnifiedStageScene(
             stage.size(scale)
             val mechanical = WorkshopScene(this,::bind)
             workshop = mechanical
+            val intro = if (level==RelayLevel.ORCHARD) OrchardOpening(this) else null
+            prologue = intro
             for (d in Era.entries) {
                 val room = stage.group(0f,0f,0f)
                 cabins[d] = room
                 rooms[d] = g.computeTargetAnim(d,session.activeEra,session.focusZoomMultiplier,level)
                 val house = RoomDetails(this).shell(room,d,level)
                 if (!current()) return
+                intro?.bind(d,house)
                 mechanical.build(room,d,world,house)
                 if (!current()) return
                 if (!world.finale) {
@@ -305,9 +301,11 @@ private class UnifiedStageScene(
                 if (!current()) return
                 house.core.attachHitbox(g.CLOCK_GRIP,true)
             }
+            val live = intro?.build(stage) ?: stage
+            if (!current()) return
             val play = ToyPlayground(this,session,rooms,bench,mechanical::bounce)
             toys = play
-            play.build(stage,level) { e,s -> e.attachHitbox(s,true) }
+            play.build(live,level) { e,s -> e.attachHitbox(s,true) }
             for (i in 0..1) {
                 val e = stage.group(0f,0f,0f)
                 e.at(g.trayCentre(i,level))
@@ -318,7 +316,7 @@ private class UnifiedStageScene(
             if (!current()) return
             val actors = CabinCast(this,rooms,bench)
             cast = actors
-            actors.build(stage,world,::bind)
+            actors.build(live,world,::bind)
             if (!current()) return
             // Optional two-tap placement. Invisible landing boxes are disabled throughout normal play.
             fun accept(seat: Seat, size: Vector3) {
@@ -371,6 +369,7 @@ private class UnifiedStageScene(
         content = null
         workshop = null
         tower = null
+        prologue = null
         toys = null
         cast = null
         gaze = null
@@ -461,6 +460,30 @@ private class UnifiedStageScene(
 
     fun tick(dt: Float, w: RelayWorld, active: Era, zoom: Float) {
         if (w.level != mounted) return
+        val intro = prologue
+        val beat = session.opening
+        if (intro!=null && beat!=null && beat!=Opening.READY) {
+            val ms = session.openingMs
+            if (lastZoom!=1f || lastFocus!=Era.PAST || changing) {
+                position(OpeningMotion.orchard,Era.PAST,1f,0f)
+                workshop?.tick(OpeningMotion.orchard,0f,clock)
+            }
+            intro.show(ms)
+            for ((d,ring) in activeRings) ring.enabled = d==beat.day
+            val pulse = .10f+.009f*sin(ms*.005f)
+            hintSource.light(OpeningMotion.focus(ms),if (beat==Opening.TREE) .148f else pulse)
+            val dest = OpeningMotion.destination(ms)
+            target.light(dest,if (beat==Opening.STORE) .15f else pulse)
+            gaze?.enabled = false
+            chosen?.enabled = false
+            return
+        }
+        if (intro?.hide()==true) {
+            position(w,active,zoom,0f)
+            workshop?.reset()
+            workshop?.tick(w,0f,clock)
+            fitContent(w.level,zoom)
+        }
         clock += dt
         if (awaitingBounds && dt>0f) fitContent(w.level,zoom)
         position(w,active,zoom,dt)
@@ -541,7 +564,8 @@ private class UnifiedStageScene(
     private fun label(w: RelayWorld, pick: Pick): String =
         (pick.day?.let { w.item(pick.id,it) } ?: w.vault?.item)?.label(pick.id) ?: pick.id.title
 
-    private fun available() = session.stageReady && mounted == session.world.level && !session.inputPaused
+    private fun available() = session.stageReady && session.opening==null &&
+        mounted == session.world.level && !session.inputPaused
 
     fun updateGazeHover(hit: Entity?, w: RelayWorld) {
         if (!available() || pinched != null || w.won) return
@@ -570,8 +594,15 @@ private class UnifiedStageScene(
         }
     }
 
+    private fun startGesture():Boolean {
+        // The final invitation already shows the real board. A first pinch can go straight to play.
+        if (session.opening==Opening.READY && session.stageReady && !session.inputPaused)
+            session.finishOpening()
+        return available()
+    }
+
     fun beginInteraction(hit: Entity?, session: ChronosSession) {
-        if (hit == null || !available()) return
+        if (hit == null || !startGesture()) return
         if (pinched != null) cancelInteraction()
         session.hoveredLabel = null
         regrip = false
@@ -811,7 +842,7 @@ private class UnifiedStageScene(
     }
 
     fun handleTap(hit: Entity?, session: ChronosSession) {
-        if (hit == null || !available() || pinched != null) return
+        if (hit == null || !startGesture() || pinched != null) return
         // Some SDK builds also deliver a tap immediately after dragEnd for the same pinch.
         if (hit == previousGrip && SystemClock.uptimeMillis()-released < 135L) return
         tap(hit)

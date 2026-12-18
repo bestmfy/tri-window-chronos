@@ -17,6 +17,23 @@ internal enum class Homecoming(val atMs: Long, val line: String, val cue: SoundC
     DONE(12200, "明日发条  ·  三时之屋"),
 }
 
+/** A short prologue in the actual orchard, independent of the player's board. */
+internal enum class Opening(val atMs:Long, val day:Era?, val line:String, val cue:SoundCue? = null) {
+    DAYS(0,null,"同一间小屋，从左到右是昨天、今天和明天。"),
+    SEED(2_250,Era.PAST,"昨天，种下一株树苗。",SoundCue.INTERACT),
+    TREE(3_780,Era.PRESENT,"今天，它长成了树。",SoundCue.GROW),
+    FRUIT(5_130,Era.FUTURE,"明天，树上结出金果。",SoundCue.BELL),
+    STORE(6_880,Era.FUTURE,"捏住金果，拖进紫色保管箱。",SoundCue.INTERACT),
+    KEEP(9_260,null,"过去变了，未来也会变。箱里的金果会留下。",SoundCue.TRANSFER),
+    RETURN(12_250,Era.PAST,"从箱里取出，就能把金果带回昨天。",SoundCue.INTERACT),
+    READY(14_930,null,"轮到你了。帮发条小人从昨天走到明天。",SoundCue.BELL);
+
+    companion object {
+        const val END_MS = 16_700L
+        fun at(ms:Long) = entries.last { ms >= it.atMs }
+    }
+}
+
 internal enum class Help(val button: String) {
     OFF("提示"), IDEA("看这一步"), STEP("结束提示"),
 }
@@ -46,7 +63,7 @@ internal class ChronosSession {
     var queued by mutableStateOf<RelayCommand?>(null)
         private set
     private var undoCount by mutableIntStateOf(0)
-    val canUndo get() = stageReady && !world.won && (queued != null || undoCount > 0)
+    val canUndo get() = stageReady && opening==null && !world.won && (queued != null || undoCount > 0)
     var showId by mutableIntStateOf(0)
         private set
 
@@ -165,6 +182,42 @@ internal class ChronosSession {
             }
             return suggestion
         }
+
+    // Watching a demonstration must not count as a real transfer or write an undo step.
+    var opening by mutableStateOf<Opening?>(null)
+        private set
+    var openingMs = 0L
+        private set
+    private var openingSeen = false
+
+    fun replayOpening() {
+        if (!stageReady || world.level != RelayLevel.ORCHARD || opening!=null) return
+        showPanel(UtilityPanel.NONE)
+        openingMs = 0L
+        opening = Opening.DAYS
+    }
+
+    fun finishOpening() {
+        if (opening==null) return
+        opening = null
+        openingMs = 0L
+        if (!openingSeen) {
+            openingSeen = true
+            persist()
+        }
+    }
+
+    private fun tickOpening(delta:Long) {
+        openingMs += delta
+        if (openingMs >= Opening.END_MS) return finishOpening()
+        val next = Opening.at(openingMs)
+        // A replay should return to the current board, even if the player already won it.
+        if (next==Opening.READY && (openingSeen || controlsSeen || world.won)) return finishOpening()
+        if (next!=opening) {
+            opening = next
+            next.cue?.let { playEffect(it,next.day ?: Era.PRESENT) }
+        }
+    }
 
     /** Play time of the current run (ms); excludes paused / gallery time. */
     var elapsedMs by mutableLongStateOf(0L)
@@ -327,6 +380,7 @@ internal class ChronosSession {
     fun tick(deltaMs: Long) {
         if (inputPaused || !stageReady) return
         val delta = deltaMs.coerceIn(0L, 64L)
+        if (opening!=null) return tickOpening(delta)
         if (world.won) {
             if (world.level == RelayLevel.HUB) tickHomecoming(delta)
             else homecomingMs = (homecomingMs + delta).coerceAtMost(3_600L)
@@ -386,6 +440,7 @@ internal class ChronosSession {
     }
 
     fun execute(command: RelayCommand): RelayResult {
+        if (opening!=null) return RelayResult(world,false)
         if (world.onMove) {
             val preview = preview(command)
             if (preview.accepted) {
@@ -520,6 +575,8 @@ internal class ChronosSession {
         if (level == RelayLevel.HUB && !finaleShowcaseUnlocked) return
         endGalleryShow()
         visits.remove(level)
+        opening = null
+        openingMs = 0L
         showPanel(UtilityPanel.NONE)
         focusZoomMultiplier = DEFAULT_FOCUS_ZOOM
         history.clear()
@@ -588,8 +645,11 @@ internal class ChronosSession {
         audioMuted = saved.audioMuted
         controlsSeen = saved.controlsSeen
         guideVisible = saved.guideVisible
+        openingSeen = saved.openingSeen
         reset(if (saved.currentLevel == RelayLevel.HUB && !finaleShowcaseUnlocked) RelayLevel.ORCHARD else saved.currentLevel)
         if (allMainRoomsCollected && !finaleShowcaseUnlocked) openGallery()
+        if (!openingSeen && !controlsSeen && world.level==RelayLevel.ORCHARD &&
+            collectedRooms.isEmpty() && bestTimesMs.isEmpty()) opening = Opening.DAYS
     }
 
     private fun persist() {
@@ -602,6 +662,7 @@ internal class ChronosSession {
                 bestTimesMs = bestTimesMs,
                 controlsSeen = controlsSeen,
                 guideVisible = guideVisible,
+                openingSeen = openingSeen,
             ),
         )
     }

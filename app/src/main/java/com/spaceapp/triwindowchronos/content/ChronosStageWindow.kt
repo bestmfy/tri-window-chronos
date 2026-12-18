@@ -45,6 +45,7 @@ import com.pico.spatial.ui.platform.LocalSpatialContainerStateManager
 import com.spaceapp.triwindowchronos.ChronosSession
 import com.spaceapp.triwindowchronos.Help
 import com.spaceapp.triwindowchronos.Homecoming
+import com.spaceapp.triwindowchronos.Opening
 import com.spaceapp.triwindowchronos.clue
 import com.spaceapp.triwindowchronos.roomLabel
 import com.spaceapp.triwindowchronos.Era
@@ -62,7 +63,7 @@ import kotlin.math.roundToInt
 private val hudPaper = Color(0xFFFFF6DD) // design-style: fixed-figma-color Chronos hudPaper
 private val victoryGold = Color(0xFFFFD866) // design-style: fixed-figma-color Chronos victoryGold
 @Composable
-internal fun ChronosStageWindow(session: ChronosSession) {
+internal fun ChronosStageWindow(session: ChronosSession, bounds: Modifier) {
     val context = LocalContext.current
     val containerState = LocalSpatialContainerStateManager.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -147,7 +148,7 @@ internal fun ChronosStageWindow(session: ChronosSession) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = bounds.fillMaxSize()) {
         val chooser = session.panel == UtilityPanel.LEVELS
         val sideCard = !chooser && session.panel != UtilityPanel.NONE
         // Never change the volume's measured bounds when opening a companion window.
@@ -164,7 +165,19 @@ internal fun ChronosStageWindow(session: ChronosSession) {
         }
 
         val top = Modifier.align(Alignment.TopCenter).padding(top=58.dp)
-        if (chooser) {
+        val prologue = session.opening
+        if (prologue!=null) {
+            if (session.stageReady) {
+                OpeningHeader(prologue,top,session::finishOpening)
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=58.dp)) {
+                    Text(prologue.line,style=PicoTheme.typography.titleLarge,color=pineInk,
+                        modifier=Modifier.scale(2.22f).clip(RoundedCornerShape(28.dp)).background(vellum)
+                            .padding(horizontal=24.dp,vertical=15.dp))
+                }
+            } else {
+                VignetteRibbon(session,Modifier.align(Alignment.BottomCenter).padding(bottom=56.dp))
+            }
+        } else if (chooser) {
             LevelChooser(session,top)
         } else if (sideCard) {
             UtilityWindow(session)
@@ -194,6 +207,22 @@ private fun Action(label:String, enabled:Boolean=true, accent:Boolean=false, onC
     Button(onClick=onClick, enabled=enabled, colors=ButtonDefaults.buttonColors(
         containerColor=if (accent) pineInk else charcoal,contentColor=hudPaper)) {
         Text(label,style=PicoTheme.typography.titleMedium,color=if (enabled) hudPaper else selectedGlass)
+    }
+}
+
+@Composable
+private fun OpeningHeader(beat:Opening,modifier:Modifier,skip:()->Unit) {
+    Row(modifier.scale(2.08f).clip(RoundedCornerShape(30.dp)).background(vellum)
+        .padding(horizontal=14.dp,vertical=7.dp),
+        horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(if (beat==Opening.READY) "果园" else "开场演示",style=PicoTheme.typography.headlineMedium,color=pineInk)
+        for (day in Era.entries) {
+            val here = beat.day==day
+            Text(day.label,style=PicoTheme.typography.titleLarge,color=if (here) victoryGold else mossInk,
+                modifier=Modifier.clip(RoundedCornerShape(22.dp)).background(if (here) pineInk else vellum)
+                    .padding(horizontal=13.dp,vertical=7.dp))
+        }
+        Action(if (beat==Opening.READY) "开始" else "跳过",accent=true,onClick=skip)
     }
 }
 
@@ -398,11 +427,11 @@ private fun LevelChooser(session: ChronosSession, modifier: Modifier) {
 /** A single companion to the volume. Its input and bounds stay separate from the miniature. */
 @Composable
 private fun UtilityWindow(session: ChronosSession) {
-    // The tower and gallery use a narrower footprint than the row of three rooms.
+    // Anchor outside the nearest solid geometry in each volume.
     // Keep the anchor still even when the user moves the size slider.
     val x = when {
         session.stageMode == StageMode.ROOM_GALLERY -> .77f
-        session.world.finale -> .79f
+        session.world.finale -> .87f
         else -> .905f
     }
     Augment(
@@ -492,8 +521,14 @@ private fun UtilityCard(session: ChronosSession, modifier: Modifier) {
                 Text("完全重置",style=PicoTheme.typography.titleMedium,color=brick)
             }
         }
-        if (!gallery) session.bestTimesMs[w.level]?.let { best ->
-            Text("本关最佳   ${formatDuration(best)}",style=PicoTheme.typography.titleMedium,color=mossInk)
+        if (!gallery && (w.level==RelayLevel.ORCHARD || w.level in session.bestTimesMs)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.SpaceBetween) {
+                session.bestTimesMs[w.level]?.let { best ->
+                    Text("本关最佳   ${formatDuration(best)}",style=PicoTheme.typography.titleMedium,color=mossInk)
+                }
+                if (w.level==RelayLevel.ORCHARD) Action("回看开场",session.stageReady) { session.replayOpening() }
+            }
         }
     }
 }

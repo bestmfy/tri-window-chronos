@@ -60,6 +60,25 @@ class StageGeometryTest {
         assertTrue(g.clearForHud(HUB,1f)<g.clearForHud(LIGHT,1f))
     }
 
+    @Test fun theFourTowerRoomsMatchTheUnfocusedRowAcrossTheSizeSlider() {
+        for (unit in listOf(.00065f,.0008f,.0009f)) for (step in 75..118) {
+            val size = step / 100f
+            val a = g.rowVolume
+            val b = g.towerVolume
+            fun scaled(l:RelayLevel, v:StageGeometry.VolumeDp) =
+                g.stageScale(l,1f,size,v.width.toFloat(),v.height.toFloat(),unit)
+            val expected = scaled(ORCHARD,a)
+            for (level in RelayLevel.mainRooms) assertEquals(expected,scaled(level,a),.00001f)
+            val tower = scaled(HUB,b)
+            for (d in Era.entries) assertEquals(expected,tower * ClockhousePath.room(d).scale,.00001f)
+            assertEquals(expected,tower * ClockhousePath.SCALE,.00001f)
+            val e = g.displayEnvelope(1f,HUB)
+            assertTrue(tower*e.halfX < b.width*unit/2f)
+            assertTrue(tower*e.halfY < b.height*unit/2f)
+            assertTrue(tower*e.halfZ < b.viewportDepth*unit/2f)
+        }
+    }
+
     @Test fun pinchAndFlickAreDifferentFromAnAcceptedSnap() {
         assertTrue(g.quickRelease(.006f,600,false))
         assertTrue(g.quickRelease(.0135f,200,false))

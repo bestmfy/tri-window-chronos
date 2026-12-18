@@ -239,6 +239,8 @@ class ChronosProgressTest {
     fun allFourExhibitsUnlockTheShowWhichCanPauseAndReplayWithoutChangingTime() {
         val store = InMemoryProgressStore(ProgressSnapshot(audioMuted = true))
         val game = ChronosSession().apply { attachStore(store); setStageVisible(true) }
+        assertEquals(Opening.DAYS,game.opening)
+        game.finishOpening()
         fun solve() {
             game.loadedLevel = game.world.level
             repeat(550) {
@@ -388,6 +390,7 @@ class ChronosProgressTest {
         game.attachStore(InMemoryProgressStore(ProgressSnapshot(audioMuted=true)))
         game.setStageVisible(true)
         game.loadedLevel=game.world.level
+        game.finishOpening()
         game.setFocus(Era.FUTURE)
         assertTrue(game.focusZoomMultiplier>1f)
         assertTrue(game.execute(game.hint!!.command).accepted)

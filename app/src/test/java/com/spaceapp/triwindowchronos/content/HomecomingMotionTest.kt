@@ -39,15 +39,18 @@ class HomecomingMotionTest {
             assertTrue(bank.last().at+motion.FALL < Homecoming.DONE.atMs)
             assertTrue(bank.last().radius > bank.first().radius)
             for (b in bank) {
+                val centre = motion.bankOrigin(b)
+                fun world(p:Vector3) = Vector3(centre.x+p.x*motion.SKY_SCALE,centre.y+p.y*motion.SKY_SCALE,
+                    centre.z+p.z*motion.SKY_SCALE)
                 for (frame in 0..120) {
                     val t = frame/120f
-                    inside(b.launch(t),.020f)
+                    inside(world(b.launch(t)),.014f)
                     for (ray in 0 until motion.RAYS) {
                         val p = b.star(ray,t)
                         if (frame==0) assertTrue(g.dist(p,b.launch(1f)) < .00001f)
-                        inside(p,.011f)
-                        inside(b.tail(ray,t),.006f)
-                        assertTrue(abs(p.x) > .414f)
+                        inside(world(p),.011f*motion.SKY_SCALE)
+                        inside(world(b.tail(ray,t)),.006f*motion.SKY_SCALE)
+                        assertTrue(abs(world(p).x) > .414f)
                     }
                 }
             }
@@ -75,8 +78,8 @@ class HomecomingMotionTest {
                 val p = motion.flake(i,ms)
                 val k = motion.snowSize(i,ms,p.y)
                 if (ms <= Homecoming.TODAY.atMs || ms == Homecoming.DONE.atMs) assertEquals(0f,k,0f)
-                inside(p,.014f*k)
-                assertTrue(p.z < -.20f || abs(p.x)-.014f*k > .436f)
+                inside(p,.014f*k*motion.SKY_SCALE)
+                assertTrue(p.z < -.20f || abs(p.x)-.014f*k*motion.SKY_SCALE > .436f)
                 largest = maxOf(k,largest)
             }
             assertEquals(0f,motion.snowSize(i,9_000L,.473f),0f)
@@ -91,8 +94,9 @@ class HomecomingMotionTest {
                 assertEquals(g.computeStageEnvelope(zoom,level),g.displayEnvelope(zoom,level))
             val play = g.computeStageEnvelope(zoom,RelayLevel.HUB)
             assertEquals(play,bounds.copy(halfX=play.halfX))
-            // The original 2400 × 1640 dp volume remains height-limited.
-            assertTrue(2400f*.92f/bounds.halfX > 1640f*g.clearForHud(RelayLevel.HUB,zoom)/bounds.halfY)
+            val v = g.towerVolume
+            val scale = g.stageScale(RelayLevel.HUB,zoom,1.18f,v.width.toFloat(),v.height.toFloat(),.0008f)
+            assertEquals(.77036f,scale*motion.SKY_SCALE,.001f)
         }
     }
 }

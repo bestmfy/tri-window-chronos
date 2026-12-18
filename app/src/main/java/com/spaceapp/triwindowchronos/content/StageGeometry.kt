@@ -62,9 +62,36 @@ internal object StageGeometry {
     fun quickRelease(distance:Float,ms:Long,snap:Boolean) = !snap && isQuickTap(distance,ms)
     fun canFlick(id:Piece?,distance:Float) = id?.switch == true && distance < .109f
 
+    // The two storeys need more headroom. Only their fireworks span the full width.
+    data class VolumeDp(val width:Int,val height:Int,val depth:Int) {
+        val viewportDepth get() = depth-40
+    }
+    val rowVolume = VolumeDp(2400,1640,1360)
+    val towerVolume = VolumeDp(2700,2640,1520)
+
+    fun stageScale(level:RelayLevel, zoom:Float, size:Float, widthDp:Float, heightDp:Float,
+                   metresPerDp:Float):Float {
+        fun limit(l:RelayLevel, focus:Float, width:Float, height:Float, depth:Int):Float {
+            val env = displayEnvelope(focus,l)
+            val half = metresPerDp * .5f
+            return minOf(
+                width * half * (if (l==HUB) .98f else .92f) / env.halfX,
+                height * half * clearForHud(l,focus) / env.halfY,
+                depth * half * .90f / env.halfZ,
+                1.65f,
+            ).coerceAtLeast(.28f)
+        }
+        val volume = if (level==HUB) towerVolume else rowVolume
+        val safe = limit(level,zoom,widthDp,heightDp,volume.viewportDepth)
+        // Keep the tower's local joints, path and grabs in one frame. Compensate once at the root.
+        val target = if (level!=HUB) safe else limit(ORCHARD,1f,rowVolume.width.toFloat(),
+            rowVolume.height.toFloat(),rowVolume.viewportDepth) / ClockhousePath.SCALE
+        return (target * (size/1.18f)).coerceIn(.28f,safe)
+    }
+
     /** Safe for the full zoom sweep, the two toy stands and the highest point of the celebration. */
     fun clearForHud(level:RelayLevel,zoom:Float):Float = when {
-        level==HUB -> .613f
+        level==HUB -> .778f
         zoom>1.01f -> .73f
         else -> .793f
     }
@@ -78,7 +105,7 @@ internal object StageGeometry {
     // Allow the salutes to reach the sides without changing any prop's drag limits.
     fun displayEnvelope(focusScale: Float, level: RelayLevel): StageEnvelope {
         val play = computeStageEnvelope(focusScale,level)
-        return if (level == HUB) play.copy(halfX = 1.0f) else play
+        return if (level == HUB) play.copy(halfX = .735f) else play
     }
 
     /** Bounds are measured in the owner's frame, including any previous uniform scale.

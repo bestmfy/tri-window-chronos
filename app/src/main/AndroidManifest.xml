@@ -60,7 +60,7 @@
              -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.resizetype"
-                android:value="0" />
+                android:value="2" />
 
             <!-- Resize restriction of the WindowContainer
                  "0": ContainerResizeRestriction.NonUniformResizable, the WindowContainer can be resized freely along any axis (default)

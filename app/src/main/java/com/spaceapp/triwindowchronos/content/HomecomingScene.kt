@@ -96,7 +96,7 @@ internal class HomecomingScene(private val art:CabinScene) {
     }
 
     private fun salute(palette:List<Color4>):Salute = with(art) {
-        val root = sky.group(0f,0f,0f)
+        val root = sky.group(0f,0f,0f).apply { size(motion.SKY_SCALE) }
         val trail = root.box(0f,0f,0f,.001f,.001f,.001f,candle)
         val flash = root.group(0f,0f,0f)
         flash.sphere(0f,0f,0f,.026f,palette.first())
@@ -152,7 +152,10 @@ internal class HomecomingScene(private val art:CabinScene) {
         for ((n,bank) in banks.withIndex()) {
             val burst = motion.bursts[n].firstOrNull { ms-it.at in -motion.FLIGHT..motion.FALL }
             bank.root.enabled = burst!=null
-            if (burst!=null) fire(bank,burst,ms-burst.at)
+            if (burst!=null) {
+                bank.root.at(motion.bankOrigin(burst))
+                fire(bank,burst,ms-burst.at)
+            }
         }
         flakes.forEachIndexed { i,e ->
             val pos=motion.flake(i,ms)
@@ -161,7 +164,7 @@ internal class HomecomingScene(private val art:CabinScene) {
             if (size>.012f) {
                 e.at(pos)
                 e.turn(yaw=33f*sin(ms*.002f+i),roll=i*25f+ms*(if(i%2==0) .053f else -.041f))
-                e.size(size)
+                e.size(size*motion.SKY_SCALE)
             }
         }
     }

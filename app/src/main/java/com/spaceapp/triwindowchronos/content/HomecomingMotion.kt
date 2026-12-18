@@ -42,6 +42,12 @@ internal object HomecomingMotion {
         return g.ramp(elapsed/220f) * (1f+.11f*sin(.006f*elapsed+room))
     }
 
+    // Keep the previous physical burst diameters and let each bank follow its outer wall.
+    // The table scales from .77036 to 1.427 at full size, but the window stops at 2700 dp.
+    const val SKY_SCALE = .54f
+    fun wingOffset(x:Float) = if (x<0f) -.197f else .197f
+    fun bankOrigin(b:Burst) = Vector3(wingOffset(b.x),b.y*(1f-SKY_SCALE),.139f*(1f-SKY_SCALE))
+
     const val RAYS = 24
     const val FLIGHT = 415L
     const val FALL = 1_340L
@@ -114,7 +120,8 @@ internal object HomecomingMotion {
         val t = (seconds/period + i*.618034f)%1f
         val near = i%3!=2
         val x = if (near) .544f+.327f*lane else .055f+.64f*lane
-        return Vector3(side*(x+.056f*sin(seconds*1.7f+i)),
+        val drift = side*(x+.056f*sin(seconds*1.7f+i))
+        return Vector3(if (near) wingOffset(drift)+drift*SKY_SCALE else drift,
             .473f-.887f*t, if (near) .18f+.085f*sin(seconds+i) else -.239f)
     }
 
