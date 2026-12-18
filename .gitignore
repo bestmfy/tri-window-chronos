@@ -42,5 +42,5 @@ keystore.properties
 *.pem
 
 # Vibe Lab local draft and upload assets
-/.vibelab/
+.vibelab/
 /assets/

@@ -1,6 +1,6 @@
 # 三时之屋 · 冬日归途
 
-明日发条出品的 PICO Spatial 空间解谜游戏。当前版本为 `1.0-rc.7`，版本代码 `13`。
+明日发条出品的 PICO Spatial 空间解谜游戏。当前版本为 `V1.0.0`，版本代码 `14`。
 
 三间木屋在眼前排开，住着同一棵树的昨天、今天和明天。要是明天的果实已经在你手上，昨天的树还需要长大吗？
 
@@ -44,7 +44,7 @@
 
 ## 构建与验证
 
-需要 Android SDK 35、JDK 17 或 21、Kotlin 2.0、Gradle Wrapper 8.10.2 和 PICO Spatial SDK BOM 6.1.9。目标设备需支持 PICO Spatial 和 arm64-v8a。配置 `ANDROID_HOME` 与 `JAVA_HOME` 后执行以下命令。
+需要 Android SDK 35、JDK 17、Kotlin 2.0、Gradle Wrapper 8.13、Android Gradle Plugin 8.13.2 和 PICO Spatial SDK BOM 6.1.9。目标设备需支持 PICO Spatial 和 arm64-v8a。配置 `ANDROID_HOME` 与 `JAVA_HOME` 后执行以下命令。
 
 ```sh
 ./gradlew --console=plain testDebugUnitTest testPlaytestUnitTest assembleDebug assemblePlaytest assembleRelease
@@ -58,7 +58,7 @@ python3 tools/rules_model.py --compare app/build/test-results/testPlaytestUnitTe
 | playtest | `com.spaceapp.triwindowchronos.playtest1216` | `playtest/app-playtest.apk` |
 | release | `com.spaceapp.triwindowchronos` | `release/app-release-unsigned.apk` |
 
-debug 和 playtest 默认使用本机开发证书。release 需另签名，仓库不含签名密钥。确认目标和签名一致后，可在项目根目录覆盖安装独立试玩版。
+debug 和 playtest 默认使用本机开发证书。release 生成未签名 APK，参赛版由 PICO VibeLab 云端签名。仓库不含签名密钥。确认目标和签名一致后，可在项目根目录覆盖安装独立试玩版。
 
 ```sh
 pico-cli device list

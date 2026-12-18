@@ -1,0 +1,45 @@
+app:
+  id: "7720683317640871951"
+  name: 三时之屋
+  slogan: 把明天，藏进昨天。
+  description: |-
+    【PICO Space Program 参赛作品】摘下明天的金果，藏进时空保管箱，再回到昨天拔掉幼苗。树从未长大，果实却还在。你能用这颗果实，帮发条小人走出时间吗？
+
+    三座微缩木屋在你面前一字排开，分别住着昨天、今天和明天。挪动昨天的树苗，看看明天的枝头。拨转水槽，追一追融雪的去向。过去一变，未来就会跟着改变。只有那只紫色的保管箱，能留住本该消失的东西。
+
+    穿过果园、初雪、齿轮和日光，收集四间小屋。亲手把它们拼成一座双层钟楼，循着水流、光路和齿轮之间的联系，送小人回家。
+
+    不急着解谜时，试试摇一摇雪景球，给发条鸟上弦，或把点亮的提灯和小棱镜摆在一起。
+  tags: [ vibelab_server_vibe_app_tag_casual_puzzle ]
+  category: game
+  icon: assets/icon.jpg
+  landscape: assets/landscape.jpg
+  detail_images:
+    - assets/detail-1.jpg
+    - assets/detail-2.jpg
+    - assets/detail-3.jpg
+    - assets/detail-4.jpg
+    - assets/detail-6.jpg
+    - assets/detail-7.jpg
+  videos:
+    - file: assets/orchard.mp4
+      cover: assets/cover.jpg
+version:
+  name: V1.0.0
+  notes: |-
+    《三时之屋》冬日归途篇首次发布。探索果园、初雪、齿轮和日光，把收集的小屋拼成双层钟楼，解开跨房间的机关，点亮回家的灯。支持注视高亮、轻捏选放和捏住拖动。开场演示可以跳过或回看，提示可分步展开或收起。另有十一种桌面玩具、分关配乐和可重看的通关演出。
+  contact_email: ""
+  review_notes: |-
+    使用支持 PICO Spatial 的头显，无需单独注册游戏账号。打开《三时之屋》，让三座木屋都在视野内。首次进入会播放约 17 秒的演示，可跳过。小人会在路通后自动向前走。
+
+    看向物件出现青色光圈，轻捏选中后再轻捏绿色落点，也可捏住拖动。轻捏镜面转向，拖动可换位。紫色保管箱能跨时间保存一件物品，右侧展架只用于暂放。需要帮助时选择「提示」和「看这一步」，收起后可从上方「展开提示」。
+
+    首关可先把明天的金果放进紫箱，拔掉昨天的树苗，再把金果放到昨天的绳篮。过关后等小屋落稳，依次进入下一关。收齐四屋后拼合小屋，轻捏中央晶核展开钟楼。终章从左下花房出发，经右下工坊、右上钟室回到左上小屋。通关后可在藏馆回看演出。
+build:
+  repo_url: https://github.com/bestmfy/tri-window-chronos
+  repo_visibility: public
+  tech_stack: android_spatial
+  ai_tool: Codex
+  ai_model: GPT-6
+  features: [ hand_tracking, eye_tracking, mixed_reality ]
+  teammates: []
